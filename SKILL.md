@@ -180,6 +180,8 @@ Music and sound effects follow `references/pacing-and-review.md`: a real royalty
 ```bash
 python3 <skill-dir>/scripts/prepare_sfx.py --out <project-dir>/video/public/audio/sfx \
   swish=<project-dir>/sfx-source/swoosh.mp3:0.08:1.12 pop=<project-dir>/sfx-source/pop.mp3:0.03:0.45
+python3 <skill-dir>/scripts/beat_snap.py <project-dir>/video/src/story.json --beat 0.5465 --anchor 16.6 \
+  --track-anchor 26.29 --track-ending 83.68
 python3 <skill-dir>/scripts/mix_story_audio.py --timeline <project-dir>/video/src/timeline.json \
   --cues <project-dir>/video/public/audio/cues --music <project-dir>/music/track.mp3 \
   --output <project-dir>/video/public/audio/mix.wav --ending-jump 60

@@ -22,6 +22,7 @@ def module(name):
 
 validator = module("validate_package")
 check_story = module("check_story")
+beat_snap = module("beat_snap")
 timeline_validator = module("audit_timeline")
 deepgram_tts = module("deepgram_tts")
 project_state = module("project_state")
@@ -842,8 +843,90 @@ class StoryBeatTests(unittest.TestCase):
             for part in ("alt.crop must have the same aspect", "style must be tile", "marks made of", "mark_at_sec", "shot.width", "ok (true/false)", "rocket"):
                 self.assertIn(part, errors)
 
+    def head_to_head_story(self, public: Path) -> dict:
+        (public / "assets").mkdir(parents=True)
+        for name in ("a.mov", "b.png", "crop.png"):
+            (public / "assets" / name).write_bytes(b"x")
+        pic = {"img": "assets/crop.png", "source_width": 1000, "crop": {"x": 0, "y": 0, "w": 500, "h": 400}}
+        part = lambda tool, src: {"src": src, "source_width": 1000, "crop": {"x": 0, "y": 0, "w": 1000, "h": 600}, "evidence": f"{tool}|our test", "tag_color": "#6857F5"}
+        return {"score": {"start_sec": 3, "end_sec": 20, "sides": [{"name": "A", "result": "0/4", "ok": False, "at_sec": 8}, {"name": "B", "result": "3/4", "ok": True, "at_sec": 12}]},
+                "scenes": [
+            {"id": "s1", "type": "pain-hook", "start_sec": 0, "end_sec": 4, "label": "Two AIs", "headline": "Same 5 stops",
+             "duo": {"top": {**part("Tool A", "assets/a.mov"), "from_sec": 1}, "bottom": {**part("Tool B", "assets/b.png"), "enter_at_sec": 0.6, "marks": [{"kind": "pulse", "x": 100, "y": 100, "at_sec": 1.5}]}, "vs_at_sec": 1}},
+            {"id": "s2", "type": "after-workflow", "start_sec": 4, "end_sec": 9, "label": "Round 1", "headline": "A plans a day",
+             "collage": {"until_sec": 2.4, "evidence": "Tool A|our test", "items": [{**pic, "label": "Route", "icon": "route", "width": 500, "x": 0, "y": 0, "at_sec": 0.3},
+                                                                       {**pic, "label": "Times", "icon": "clock", "width": 400, "x": 400, "y": 300, "at_sec": 1.0}]},
+             "shot": {"src": "assets/b.png", "source_width": 1000, "crop": {"x": 0, "y": 0, "w": 1000, "h": 800}, "enter_at_sec": 2.5,
+                      "marks": [{"kind": "x", "x": 200, "y": 300, "at_sec": 3}, {"kind": "ring", "x": 600, "y": 300, "r": 80, "label": "Real place", "at_sec": 3.5}],
+                      "stamps": [{"label": "WRONG PLACE", "at_sec": 4, "color": "#E03A22"}]}},
+            {"id": "s3", "type": "human-check", "start_sec": 9, "end_sec": 13, "label": "Good at",
+             "columns": [{"title": "Tool A", "color": "#6857F5", "at_sec": 0.2, "items": [{**pic, "text": "Client prep", "at_sec": 0.6}]},
+                         {"title": "Tool B", "color": "#1F9D63", "at_sec": 0.3, "items": [{**pic, "text": "No table", "warn": True, "at_sec": 1.2}, {**pic, "text": "Right pins", "kicker": "✓ PINS", "at_sec": 2.8}]}]},
+            {"id": "s4", "type": "next-action", "start_sec": 13, "end_sec": 17, "label": "Verdict", "headline": "Pick by the job",
+             "verdict": {"at_sec": 1.5, "title": "Our test · 4 tries", "jobs": [{**pic, "job": "ROUTE", "tool": "Tool B", "icon": "route", "color": "#1F9D63", "at_sec": 1.8}],
+                         "chips": [{"kicker": "EITHER WAY", "text": "Tap every pin", "icon": "pin", "color": "#E8553A", "at_sec": 2.6}], "follow": {"text": "Follow", "at_sec": 3.4}}},
+            {"id": "s5", "type": "ai-handoff", "start_sec": 17, "end_sec": 20, "label": "Who plans better?", "visual": "",
+             "versus": {"at_sec": 0.2, "sides": [{"name": "Tool A", "img": "assets/b.png", "color": "#6857F5"}, {"name": "Tool B", "img": "assets/b.png", "color": "#1F9D63"}]},
+             "stamps": [{"label": "4 OF 4", "at_sec": 1.6}]}]}
+
+    def test_head_to_head_beats_pass_and_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            story = self.head_to_head_story(Path(tmp))
+            icons = check_story.icon_names()
+            self.assertEqual(check_story.check(story, Path(tmp), icons) + check_story.score_errors(story), [])
+            s1, s2, s3, s4, s5 = story["scenes"]
+            # tool tags count; the collage fades before the shot, so only the wordier group counts
+            self.assertEqual(check_story.screen_words(s1, story), check_story.words("Two AIs", "Same 5 stops", "Tool A", "Tool B"))
+            self.assertEqual(check_story.screen_words(s2, story), check_story.words("Round 1", "A plans a day") + max(check_story.words("Tool A", "Route", "Times"), check_story.words("Real place", "WRONG PLACE")))
+            self.assertEqual(check_story.screen_words(s3, story), check_story.words("Good at", "Tool A", "Tool B", "GOOD AT", "Client prep", "THE CATCH", "No table", "PINS", "Right pins"))
+            self.assertIn("verdict", check_story.main_form(s4))
+            self.assertIn(0.2 + 12 / 30, check_story.change_times(s5))
+            # a playing recording in the duo, each collage crop, mark and stamp is a change
+            self.assertTrue({0.6, 1, 1.5, 2, 3} <= set(check_story.change_times(s1)))
+            self.assertTrue({0.3, 1.0, 2.4, 2.5, 3, 3.5, 4} <= set(check_story.change_times(s2)))
+            # a screenshot sequence changes every frame, and times past the scene end are ignored
+            seq = {"id": "q", "start_sec": 0, "end_sec": 3, "shot": {"src": "assets/b.png", "source_width": 1000, "crop": {"x": 0, "y": 0, "w": 1000, "h": 800},
+                                                               "frames": ["assets/b.png"] * 30, "frame_sec": 0.5}}
+            self.assertEqual([e for e in check_story.check({"scenes": [seq]}, Path(tmp), icons) if "unchanged" in e], [])
+
+    def test_head_to_head_mistakes_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            story = self.head_to_head_story(Path(tmp))
+            s1, s2, s3, s4, s5 = story["scenes"]
+            s1["duo"]["top"].pop("evidence")
+            s2["shot"]["marks"][0]["kind"] = "arrow"
+            s2["collage"]["items"][0]["img"] = "assets/missing.png"
+            s3["columns"][0]["items"][0].pop("img")
+            s4["verdict"].pop("title")
+            s4["verdict"]["jobs"][0]["icon"] = "rocket"
+            s5["versus"]["sides"].pop()
+            story["score"]["sides"][0]["at_sec"] = 30
+            errors = "\n".join(check_story.check(story, Path(tmp), check_story.icon_names()) + check_story.score_errors(story))
+            for part in ("duo.top requires evidence", "kind (x, ring or pulse)", "missing.png", "text-only cards", "verdict requires title", "rocket", "exactly two sides", "score.sides[0].at_sec"):
+                self.assertIn(part, errors)
+
     def test_icon_names_match_component(self):
         self.assertTrue({"doc", "table", "user", "calendar", "slides"} <= check_story.icon_names())
+
+
+class BeatSnapTests(unittest.TestCase):
+    def test_cuts_snap_to_beats_and_hidden_scene_starts_are_skipped(self):
+        story = {"scenes": [{"id": "s1", "start_sec": 0}, {"id": "s2", "start_sec": 5.12}, {"id": "s3", "start_sec": 17.5}, {"id": "s4", "start_sec": 21.25}],
+                 "transitions": [{"label": "Round 1", "start_sec": 16.6, "end_sec": 18.8}], "brand": {"start_sec": 73.98}}
+        rows = {row["what"]: row for row in beat_snap.snap(story, 0.5465, 16.6)}
+        self.assertNotIn("scene s1", rows)
+        self.assertNotIn("scene s3", rows)  # starts under the transition card
+        self.assertTrue(rows["scene s2"]["ok"])
+        self.assertEqual(rows["brand card"]["beat"], 105)
+        self.assertTrue(rows["scene s4"]["ok"])  # 0.27 s off a beat: fine at the default 0.3 s
+        self.assertFalse([r for r in beat_snap.snap(story, 0.5465, 16.6, max_nudge=0.2) if r["what"] == "scene s4"][0]["ok"])
+
+    def test_ending_jump_is_whole_beats_and_lands_the_ending_on_the_brand(self):
+        jump = beat_snap.ending_jump(brand_sec=50.0, anchor=16.0, track_anchor=10.0, track_ending=80.0, beat=0.5)
+        self.assertEqual(jump["track_sec_at_brand"], 44.0)
+        self.assertEqual(jump["jump_beats"], 72)
+        self.assertTrue(jump["whole_bars"])
+        self.assertAlmostEqual(jump["track_sec_at_brand"] + jump["ending_jump_sec"], 80.0)
 
 
 class NarrationTakeTests(unittest.TestCase):

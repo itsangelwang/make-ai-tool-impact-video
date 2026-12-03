@@ -27,11 +27,15 @@ export const NewTag = ({at, children, palette, font, style = {}}) => {
 };
 
 /** Rubber stamp for the moment a new capability's result appears. Position with style. */
-export const NewStamp = ({at, label, palette, font, sound = false, style = {}}) => {
+export const NewStamp = ({at, label, palette, font, sound = false, style = {}, color = null, until = null}) => {
+  const frame = useCurrentFrame();
   const p = useSpring(at, {damping: 8, stiffness: 240});
+  if (until !== null && frame >= until + 6) return null;
+  const gone = until !== null ? interpolate(frame, [until, until + 6], [1, 0], clamp) : 1;
+  const c = color || palette.cool;
   return <>
-    {p ? <div style={{position: 'absolute', zIndex: 5, transform: `rotate(-10deg) scale(${2 - p})`, opacity: Math.min(1, p * 1.5), ...style}}>
-      <div style={{border: `7px solid ${palette.cool}`, color: palette.cool, background: 'rgba(255,255,255,.94)', borderRadius: 18, padding: '10px 24px', fontFamily: font, fontSize: 44, fontWeight: 900}}>{label}</div>
+    {p ? <div style={{position: 'absolute', zIndex: 5, transform: `rotate(-10deg) scale(${2 - p})`, opacity: Math.min(1, p * 1.5) * gone, ...style}}>
+      <div style={{border: `7px solid ${c}`, color: c, background: 'rgba(255,255,255,.94)', borderRadius: 18, padding: '10px 24px', fontFamily: font, fontSize: 44, fontWeight: 900}}>{label}</div>
     </div> : null}
     {sound ? <Sfx at={at} name="stamp" volume={0.7} /> : null}
   </>;
@@ -164,6 +168,38 @@ const FocusBands = ({focus, crop, k, palette, boxHeight}) => {
  * region, lines, mask} reveals the real text left to right, line by line, with a caret; click: {at, x, y}
  * hovers (hand pointer, glow), presses, and ripples; wait: {at, frames} shows neutral progress dots;
  * reveal, stamp, focus, callout, and summary ({at, text, until}) as before. */
+/** Marks drawn on a shot in source coordinates: 'x' = red cross badge on a wrong pin,
+ * 'ring' = dashed circle with a label (where the right place is), 'pulse' = looping rings on a control.
+ * m: {kind, x, y, r (source px), at, until, label, color}. */
+const ShotMark = ({m, pt, r, font}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  if (frame < m.at || (m.until !== undefined && frame >= m.until + 6)) return null;
+  const p = spring({frame: frame - m.at, fps, config: {damping: 9, stiffness: 200}});
+  const gone = m.until !== undefined ? interpolate(frame, [m.until, m.until + 6], [1, 0], clamp) : 1;
+  const color = m.color || (m.kind === 'x' ? '#E03A22' : m.kind === 'ring' ? '#1F9D63' : '#6857F5');
+  if (m.kind === 'x') {
+    const burst = interpolate(frame - m.at, [0, 14], [0, 1], clamp);
+    return <div style={{position: 'absolute', left: pt.x, top: pt.y, zIndex: 9, opacity: gone}}>
+      <div style={{position: 'absolute', left: -70, top: -70, width: 140, height: 140, borderRadius: '50%', border: `6px solid ${color}`, opacity: 1 - burst, transform: `scale(${0.6 + burst * 0.9})`}} />
+      <div style={{position: 'absolute', left: -44, top: -44, width: 88, height: 88, borderRadius: '50%', background: color, border: '5px solid #fff', boxShadow: '0 8px 22px rgba(0,0,0,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${p})`}}>
+        <svg width="46" height="46" viewBox="0 0 40 40" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round"><path d="M10 10 L30 30 M30 10 L10 30" /></svg>
+      </div>
+    </div>;
+  }
+  if (m.kind === 'ring') {
+    const R = Math.max(56, r);
+    return <div style={{position: 'absolute', left: pt.x, top: pt.y, zIndex: 9, opacity: Math.min(1, p * 1.6) * gone}}>
+      <div style={{position: 'absolute', left: -R, top: -R, width: R * 2, height: R * 2, borderRadius: '50%', border: `6px dashed ${color}`, background: `${color}22`, transform: `scale(${0.7 + 0.3 * p}) rotate(${(frame - m.at) * 1.2}deg)`}} />
+      {m.label ? <div style={{position: 'absolute', left: 0, top: -R - 62, transform: `translateX(-50%) scale(${p})`, transformOrigin: '50% 100%', whiteSpace: 'nowrap', padding: '8px 18px', borderRadius: 14, background: color, color: '#fff', fontFamily: font, fontSize: 32, fontWeight: 850, boxShadow: '0 8px 20px rgba(0,0,0,.22)'}}>{m.label}</div> : null}
+    </div>;
+  }
+  const t = (frame - m.at) / fps;
+  return <div style={{position: 'absolute', left: pt.x, top: pt.y, zIndex: 9, opacity: gone}}>
+    {[0, 0.5].map((d) => { const q = ((t - d) % 1 + 1) % 1; return t > d ? <div key={d} style={{position: 'absolute', left: -r, top: -r, width: r * 2, height: r * 2, borderRadius: '50%', border: `6px solid ${color}`, opacity: 1 - q, transform: `scale(${0.6 + q * 0.8})`}} /> : null; })}
+  </div>;
+};
+
 /** Tally card that slides up over the shot: a question, then one row per tool whose marks pop in
  * one by one. board: {at, title, note, rows: [{name, sub, marks: 'xxxx' | 'vvv-', mark_at: [frames], tally, tally_note, tally_at}]}. */
 const Mark = ({kind, p}) => {
@@ -178,7 +214,7 @@ const ScoreBoard = ({board, height, palette, font}) => {
   const sp = (at, cfg = {damping: 11, stiffness: 190}) => (frame < at ? 0 : spring({frame: frame - at, fps, config: cfg}));
   const enter = sp(board.at, {damping: 18, stiffness: 150});
   if (!enter) return null;
-  return <div style={{position: 'absolute', left: 0, top: 0, width: '100%', height, zIndex: 8, transform: `translateY(${(1 - enter) * 105}%)`, ...card({borderRadius: 28}), padding: '44px 72px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-around', fontFamily: font}}>
+  return <div style={{position: 'absolute', left: 0, top: 0, width: '100%', height, zIndex: 12, transform: `translateY(${(1 - enter) * 105}%)`, ...card({borderRadius: 28}), padding: '44px 72px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-around', fontFamily: font}}>
     <div>
       <div style={{fontSize: 56, fontWeight: 850, color: palette.ink, lineHeight: 1.12, textWrap: 'balance'}}>{board.title}</div>
       {board.note ? <div style={{fontSize: 36, fontWeight: 500, color: palette.muted, marginTop: 8}}>{board.note}</div> : null}
@@ -210,18 +246,19 @@ export const PinCompare = ({compare, palette, font, sound = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const sp = (at, cfg = {damping: 14, stiffness: 170}) => (frame < at ? 0 : spring({frame: frame - at, fps, config: cfg}));
-  const M = 340;
+  const M = compare.size || 340;
   const noteIn = compare.note ? sp(compare.note.at) : 0;
-  return <div style={{position: 'relative', display: 'flex', flexDirection: 'column', gap: 22, fontFamily: font}}>
+  const tight = Boolean(compare.size);
+  return <div style={{position: 'relative', display: 'flex', flexDirection: 'column', gap: tight ? 14 : 22, fontFamily: font}}>
     {compare.rows.map((row, i) => {
       const p = sp(row.at);
       const res = sp(row.at + 18, {damping: 9, stiffness: 200});
       const color = row.ok ? '#1F9D63' : '#E8553A';
       const k = M / row.crop.w;
       const ring = (frame - row.at - 10) / fps;
-      return <div key={i} style={{...card({borderRadius: 30}), display: 'flex', alignItems: 'center', gap: 22, padding: 22, opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * 50}px)`}}>
-        <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 18, alignItems: 'flex-start'}}>
-          <div style={{display: 'flex', alignItems: 'center', gap: 14, padding: '18px 24px', borderRadius: 18, background: '#F1F2F6', border: '2px solid #E1E3EA'}}>
+      return <div key={i} style={{...card({borderRadius: 30}), display: 'flex', alignItems: 'center', gap: 22, padding: tight ? 14 : 22, opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * 50}px)`}}>
+        <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: tight ? 12 : 18, alignItems: 'flex-start'}}>
+          <div style={{display: 'flex', alignItems: 'center', gap: 14, padding: tight ? '12px 22px' : '18px 24px', borderRadius: 18, background: '#F1F2F6', border: '2px solid #E1E3EA'}}>
             <Icon name="keyboard" size={40} color={palette.muted} />
             <span style={{fontSize: 46, fontWeight: 800, color: palette.ink, whiteSpace: 'nowrap'}}>“{row.input}”</span>
           </div>
@@ -229,17 +266,17 @@ export const PinCompare = ({compare, palette, font, sound = false}) => {
         </div>
         <div style={{fontSize: 56, fontWeight: 900, color: palette.muted}}>→</div>
         <div style={{position: 'relative', width: M, height: M, borderRadius: 22, overflow: 'hidden', flexShrink: 0, border: `5px solid ${res ? color : '#E1E3EA'}`}}>
-          <Img src={staticFile(compare.img)} style={{position: 'absolute', left: -row.crop.x * k, top: -row.crop.y * k, width: compare.img_width * k, maxWidth: 'none'}} />
+          <Img src={staticFile(row.img || compare.img)} style={{position: 'absolute', left: -row.crop.x * k, top: -row.crop.y * k, width: (row.img_width || compare.img_width) * k, maxWidth: 'none'}} />
           {ring > 0 ? [0, 0.6].map((d) => { const r = ((ring - d) % 1.2 + 1.2) % 1.2; return ring > d ? <div key={d} style={{position: 'absolute', left: (row.pin.x - row.crop.x) * k - 40, top: (row.pin.y - row.crop.y) * k - 40, width: 80, height: 80, borderRadius: '50%', border: `6px solid ${color}`, opacity: 1 - r / 1.2, transform: `scale(${0.5 + r})`}} /> : null; }) : null}
         </div>
       </div>;
     })}
     {compare.note ? <div style={{alignSelf: 'center', display: 'flex', alignItems: 'center', gap: 14, padding: '18px 30px', borderRadius: 22, background: '#FFF4D6', border: '3px solid #F2B705', color: '#5C4300', fontSize: 40, fontWeight: 800, opacity: Math.min(1, noteIn * 2), transform: `translateY(${(1 - noteIn) * 30}px)`}}><span style={{fontSize: 44}}>⚠</span>{compare.note.text}</div> : null}
-    {compare.stamp ? <NewStamp at={compare.stamp.at} label={compare.stamp.label} palette={palette} font={font} sound={sound} style={{right: 30, bottom: 110}} /> : null}
+    {compare.stamp ? <NewStamp at={compare.stamp.at} label={compare.stamp.label} palette={palette} font={font} sound={sound} style={compare.stamp.style || {right: 30, bottom: 110}} /> : null}
   </div>;
 };
 
-export const ProductShot = ({shot, width = 936, board, click, reveal, stamp, callout, focus, zoom, drag, type, wait, summary, evidence, palette, font, sound = false}) => {
+export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], click, reveal, stamp, callout, focus, zoom, drag, type, wait, summary, evidence, palette, font, sound = false}) => {
   const frame = useCurrentFrame();
   const final = shot.crop;
   const zt = zoom ? smooth(interpolate(frame, [zoom.at, zoom.at + (zoom.frames || 24)], [0, 1], clamp)) : 1;
@@ -288,7 +325,7 @@ export const ProductShot = ({shot, width = 936, board, click, reveal, stamp, cal
 
   return <div style={{position: 'relative', width}}>
     {evidence ? (() => { const [tool, note] = String(evidence).split('|'); return <div style={{display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, paddingLeft: width >= 1080 ? 72 : 0, fontFamily: font}}>
-      <div style={{display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 22px', borderRadius: 999, background: '#fff', border: `3px solid ${palette.accent || palette.cool}`, fontSize: 34, fontWeight: 800, color: palette.ink, boxShadow: '0 6px 18px rgba(23,25,35,.08)'}}><span style={{width: 14, height: 14, borderRadius: '50%', background: palette.accent || palette.cool}} />{tool}</div>
+      <div style={{display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 22px', borderRadius: 999, background: shot.tag_color || '#fff', border: `3px solid ${shot.tag_color || palette.accent || palette.cool}`, fontSize: shot.tag_color ? 38 : 34, fontWeight: 850, color: shot.tag_color ? '#fff' : palette.ink, boxShadow: '0 6px 18px rgba(23,25,35,.08)'}}><span style={{width: 14, height: 14, borderRadius: '50%', background: shot.tag_color ? '#fff' : palette.accent || palette.cool}} />{tool}</div>
       {note ? <div style={{fontSize: 26, fontWeight: 600, color: palette.muted}}>{note}</div> : null}
     </div>; })() : null}
     {/* Overlays share the screenshot's box so source coordinates line up exactly. */}
@@ -317,10 +354,12 @@ export const ProductShot = ({shot, width = 936, board, click, reveal, stamp, cal
         <RecordingChip file={drag.file} length={drag.length} palette={palette} font={font} />
       </div>;
     })() : null}
+    {marks.map((m, i) => <ShotMark key={i} m={m} pt={toFrame(m.x, m.y)} r={(m.r || 60) * k} font={font} />)}
     {board ? <ScoreBoard board={board} height={boxHeight} palette={palette} font={font} /> : null}
+    {stamps.map((st, i) => <NewStamp key={i} at={st.at} until={st.until ?? null} label={st.label} color={st.color} palette={palette} font={font} sound={sound} style={st.style || {right: width >= 1080 ? 40 : -10, top: -40}} />)}
     {path.length ? <div style={{position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 20, opacity: click && click.fade ? interpolate(frame, [click.at + 16, click.at + 26], [1, 0], clamp) : 1}}><Cursor path={path} clicks={click ? [click.at] : []} hand={click ? [[click.at - 12, click.at + 14]] : []} rippleColor={palette.cool} /></div> : null}
     {summary && summaryIn && summaryGone > 0 ? <div style={{position: 'absolute', left: '50%', top: boxHeight - 104, transformOrigin: '50% 0', transform: `translateX(-50%) scale(${summaryIn})`, opacity: Math.min(1, summaryIn * 2) * summaryGone, zIndex: 7, padding: '20px 30px', borderRadius: 22, background: palette.ink, color: '#fff', fontFamily: font, fontSize: 38, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 20px 50px rgba(23,25,35,.35)'}}>{summary.text}</div> : null}
-    {stamp ? <NewStamp at={stamp.at} label={stamp.label} palette={palette} font={font} sound={sound} style={{right: width >= 1080 ? 40 : -10, top: -40}} /> : null}
+    {stamp && !(board && frame >= board.at) ? <NewStamp at={stamp.at} label={stamp.label} palette={palette} font={font} sound={sound} style={{right: width >= 1080 ? 40 : -10, top: -40}} /> : null}
     {callout && calloutIn && calloutGone > 0 ? <div style={{position: 'absolute', left: point.x - 150, top: point.y - 130, width: 300, zIndex: 6, opacity: Math.min(1, calloutIn * 2) * calloutGone, transform: `scale(${calloutIn})`, transformOrigin: '50% 100%'}}>
       <div style={{background: callout.color || palette.warm, color: '#fff', borderRadius: 20, padding: '14px 18px', fontFamily: font, textAlign: 'center', boxShadow: '0 12px 30px rgba(23,25,35,.25)'}}>
         <div style={{fontSize: 34, fontWeight: 800, textWrap: 'balance'}}>{callout.title}</div>{callout.note ? <div style={{fontSize: 26, fontWeight: 500, opacity: 0.92}}>{callout.note}</div> : null}
@@ -735,5 +774,155 @@ export const StopList = ({list, palette, font, sound = false}) => {
       </div>
     </div>
     {sound ? <>{list.rows.map((r, i) => <Sfx key={i} at={r.at} name="pop" volume={0.3} />)}{list.shuffle_at !== undefined ? <Sfx at={list.shuffle_at} name="swish" volume={0.4} /> : null}</> : null}
+  </div>;
+};
+
+/** Head-to-head: two tool tiles slide in from the sides, a VS badge pops between them. Use a real
+ * thumbnail of each tool's own screen (its entry or answer), not just a map, so both read as AI tools.
+ * versus: {at, sides: [{name, sub, img, color}, {...}]} */
+export const Versus = ({versus, palette, font}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const at = versus.at;
+  if (frame < at) return null;
+  const side = (i) => spring({frame: frame - at - i * 5, fps, config: {damping: 14, stiffness: 150}});
+  const vs = frame < at + 12 ? 0 : spring({frame: frame - at - 12, fps, config: {damping: 8, stiffness: 220}});
+  return <div style={{position: 'relative', display: 'flex', gap: 40, fontFamily: font}}>
+    {versus.sides.map((s, i) => {
+      const p = side(i);
+      return <div key={s.name} style={card({flex: 1, padding: 22, border: `6px solid ${s.color}`, borderRadius: 36, opacity: Math.min(1, p * 1.5), transform: `translateX(${(1 - p) * (i ? 260 : -260)}px)`, boxShadow: `0 26px 60px ${s.color}33`})}>
+        <Img src={staticFile(s.img)} style={{width: '100%', height: 330, objectFit: 'cover', borderRadius: 22, display: 'block'}} />
+        <div style={{fontSize: 56, fontWeight: 850, color: palette.ink, marginTop: 22, letterSpacing: -1, lineHeight: 1.05}}>{s.name}</div>
+        <div style={{fontSize: 32, fontWeight: 650, color: s.color, marginTop: 8}}>{s.sub}</div>
+      </div>;
+    })}
+    <div style={{position: 'absolute', left: '50%', top: 165, width: 120, height: 120, marginLeft: -60, borderRadius: '50%', background: palette.ink, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 50, fontWeight: 900, transform: `scale(${vs})`, boxShadow: '0 12px 30px rgba(23,25,35,.3)'}}>VS</div>
+  </div>;
+};
+
+/** "What the answer contains": crops of the tool's real answer pop in like photos pinned to a board,
+ * each with a label chip (Route / Times / Lunch). collage: {height, until, items: [{label, icon, color,
+ * img, source_width, crop, width, x, y, rotate, at, masks}]}; times in frames. */
+export const Collage = ({collage, palette, font}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const out = collage.until !== undefined ? interpolate(frame, [collage.until, collage.until + 10], [0, 1], {...clamp, easing: (x) => x * x}) : 0;
+  return <div style={{position: 'relative', height: collage.height || 860, fontFamily: font, opacity: 1 - out, transform: `translateY(${-out * 120}px) scale(${1 - out * 0.06})`}}>
+    {collage.items.map((it, i) => {
+      if (frame < it.at) return null;
+      const p = spring({frame: frame - it.at, fps, config: {damping: 13, stiffness: 170}});
+      const chip = frame < it.at + 6 ? 0 : spring({frame: frame - it.at - 6, fps, config: {damping: 9, stiffness: 220}});
+      const color = it.color || palette.accent || palette.cool;
+      return <div key={i} style={{position: 'absolute', left: it.x, top: it.y, zIndex: i + 1, opacity: Math.min(1, p * 1.6), transform: `translateY(${(1 - p) * 70}px) rotate(${(it.rotate || 0) + (1 - p) * 5}deg) scale(${0.86 + 0.14 * p})`}}>
+        <div style={{...card({borderRadius: 24}), padding: 10, border: `6px solid ${color}`, boxShadow: '0 22px 50px rgba(23,25,35,.20)'}}>
+          <div style={{borderRadius: 14, overflow: 'hidden'}}><Shot src={it.img} sourceWidth={it.source_width} crop={it.crop} width={it.width} masks={it.masks || []} /></div>
+        </div>
+        <div style={{position: 'absolute', left: -14, top: -30, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 20px 10px 14px', borderRadius: 999, background: color, color: '#fff', fontSize: 36, fontWeight: 850, boxShadow: '0 10px 24px rgba(23,25,35,.25)', transform: `scale(${chip})`, transformOrigin: '0 50%'}}>
+          <span style={{width: 44, height: 44, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center'}}><Icon name={it.icon} size={30} color={color} /></span>{it.label}
+        </div>
+        {it.note ? <div style={{position: 'absolute', right: -10, bottom: -22, padding: '6px 16px', borderRadius: 999, background: '#fff', border: `3px solid ${color}`, color: palette.ink, fontSize: 26, fontWeight: 800, boxShadow: '0 8px 18px rgba(23,25,35,.15)', transform: `scale(${chip})`}}>{it.note}</div> : null}
+      </div>;
+    })}
+  </div>;
+};
+
+/** Final verdict. Either both tools' results side by side (winner lifted, badge defaults to OUR PICK),
+ * or, with sides: [], a small title pill and `jobs`: one picture row per task -> the tool to use
+ * ("pick by the job" read better than "who wins"). Then takeaway chips and an optional follow pill.
+ * verdict: {at, title, sides: [{name, sub, result, note, ok, color, winner, badge}],
+ * jobs: [{at, job, tool, icon, color, img, source_width, crop, pin}], chips: [{at, kicker, text, icon, color}],
+ * follow: {at, text}}. A note starting with '✓' is drawn green. Times in frames. */
+export const Verdict = ({verdict, palette, font, sound = false}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const sp = (at, cfg = {damping: 13, stiffness: 170}) => (frame < at ? 0 : spring({frame: frame - at, fps, config: cfg}));
+  const enter = sp(verdict.at);
+  const sides = verdict.sides || [];
+  return <div style={{display: 'flex', flexDirection: 'column', gap: 26, fontFamily: font}}>
+    {!sides.length ? <div style={{alignSelf: 'flex-start', padding: '12px 24px', borderRadius: 999, background: '#fff', border: '3px solid #E3E4EA', fontSize: 28, fontWeight: 800, letterSpacing: 2, color: palette.muted, textTransform: 'uppercase', opacity: Math.min(1, enter * 1.5), transform: `translateY(${(1 - enter) * 30}px)`}}>{verdict.title}</div> : null}
+    {sides.length ? <div style={{...card({borderRadius: 32}), padding: '26px 30px 30px', opacity: Math.min(1, enter * 1.5), transform: `translateY(${(1 - enter) * 50}px)`}}>
+      <div style={{fontSize: 30, fontWeight: 700, letterSpacing: 3, color: palette.muted, textTransform: 'uppercase'}}>{verdict.title}</div>
+      <div style={{display: 'flex', gap: 22, marginTop: 20}}>
+        {sides.map((s, i) => {
+          const q = sp(verdict.at + 6 + i * 6, {damping: 10, stiffness: 190});
+          const lift = s.winner ? sp(verdict.at + 22, {damping: 9, stiffness: 160}) : 0;
+          return <div key={i} style={{position: 'relative', flex: 1, borderRadius: 26, padding: '22px 24px', background: s.winner ? `${s.color}14` : '#F5F5F7', border: `5px solid ${s.winner ? s.color : '#E4E5EA'}`, transform: `scale(${0.9 + 0.1 * q}) translateY(${-lift * 10}px)`, opacity: q}}>
+            {s.winner ? <div style={{position: 'absolute', right: 18, top: -26, padding: '6px 16px', borderRadius: 999, background: s.color, color: '#fff', fontSize: 26, fontWeight: 900, letterSpacing: 2, transform: `scale(${lift})`}}>{s.badge || 'OUR PICK'}</div> : null}
+            <div style={{fontSize: 48, fontWeight: 850, color: palette.ink, letterSpacing: -1}}>{s.name}</div>
+            <div style={{fontSize: 28, fontWeight: 600, color: palette.muted}}>{s.sub}</div>
+            <div style={{display: 'flex', alignItems: 'center', gap: 14, marginTop: 16}}>
+              <div style={{width: 64, height: 64, borderRadius: '50%', background: s.ok ? '#1F9D63' : '#E03A22', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
+                <svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">{s.ok ? <path d="M8 21 L17 29 L32 11" /> : <path d="M10 10 L30 30 M30 10 L10 30" />}</svg>
+              </div>
+              <div style={{fontSize: 58, fontWeight: 900, color: s.ok ? '#1A8A56' : '#D2452B'}}>{s.result}</div>
+            </div>
+            <div style={{fontSize: 28, fontWeight: String(s.note).startsWith('✓') ? 750 : 600, color: String(s.note).startsWith('✓') ? '#1A8A56' : palette.muted, marginTop: 6}}>{s.note}</div>
+          </div>;
+        })}
+      </div>
+    </div> : null}
+    {(verdict.jobs || []).map((j, i) => {
+      const q = sp(j.at, {damping: 12, stiffness: 180});
+      const tool = sp(j.at + 8, {damping: 9, stiffness: 210});
+      const W = 380, k = W / j.crop.w, ring = (frame - j.at - 12) / fps;
+      return <div key={'j' + i} style={{display: 'flex', alignItems: 'center', gap: 20, padding: 16, borderRadius: 30, background: '#fff', border: `4px solid ${j.color}`, boxShadow: '0 14px 34px rgba(23,25,35,.10)', opacity: Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * 80}px)`}}>
+        <div style={{position: 'relative', borderRadius: 18, overflow: 'hidden', flexShrink: 0, border: '2px solid #E3E4EA'}}>
+          <Shot src={j.img} sourceWidth={j.source_width} crop={j.crop} width={W} />
+          {j.pin && ring > 0 ? [0, 0.6].map((d) => { const r = ((ring - d) % 1.2 + 1.2) % 1.2; return ring > d ? <div key={d} style={{position: 'absolute', left: (j.pin.x - j.crop.x) * k - 40, top: (j.pin.y - j.crop.y) * k - 40, width: 80, height: 80, borderRadius: '50%', border: `6px solid ${j.color}`, opacity: 1 - r / 1.2, transform: `scale(${0.5 + r})`}} /> : null; }) : null}
+        </div>
+        <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
+          <div style={{fontSize: 30, fontWeight: 900, letterSpacing: 2, color: palette.muted}}>{j.job}</div>
+          <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
+            <span style={{fontSize: 46, fontWeight: 900, color: j.color}}>→</span>
+            <div style={{display: 'inline-flex', alignItems: 'center', gap: 10, padding: '12px 22px', borderRadius: 999, background: j.color, color: '#fff', fontSize: 40, fontWeight: 900, transform: `scale(${tool})`, transformOrigin: '0 50%', whiteSpace: 'nowrap'}}><span style={{width: 44, height: 44, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center'}}><Icon name={j.icon} size={30} color={j.color} /></span>{j.tool}</div>
+          </div>
+        </div>
+      </div>;
+    })}
+    {(verdict.chips || []).map((c, i) => {
+      const q = sp(c.at, {damping: 12, stiffness: 180});
+      return <div key={i} style={{display: 'flex', alignItems: 'center', gap: 22, padding: '20px 26px', borderRadius: 28, background: '#fff', borderLeft: `12px solid ${c.color}`, boxShadow: '0 14px 34px rgba(23,25,35,.10)', opacity: Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * 80}px)`}}>
+        <div style={{width: 76, height: 76, borderRadius: 22, background: `${c.color}1F`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}><Icon name={c.icon} size={50} color={c.color} /></div>
+        <div>
+          <div style={{fontSize: 26, fontWeight: 800, letterSpacing: 3, color: c.color}}>{c.kicker}</div>
+          <div style={{fontSize: 42, fontWeight: 800, color: palette.ink, lineHeight: 1.15, textWrap: 'balance'}}>{c.text}</div>
+        </div>
+        {sound ? <Sfx at={c.at} name="pop" volume={0.4} /> : null}
+      </div>;
+    })}
+    {verdict.follow ? (() => { const q = sp(verdict.follow.at, {damping: 8, stiffness: 200}); return <div style={{alignSelf: 'center', marginTop: 6, display: 'flex', alignItems: 'center', gap: 14, padding: '16px 34px', borderRadius: 999, background: palette.ink, color: '#fff', fontSize: 38, fontWeight: 800, opacity: Math.min(1, q * 2), transform: `scale(${q})`}}><span style={{width: 44, height: 44, borderRadius: '50%', background: '#fff', color: palette.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 38, fontWeight: 900, lineHeight: 1}}>+</span>{verdict.follow.text}</div>; })() : null}
+  </div>;
+};
+
+// Two columns, one per tool: what it is good at and its catch, each card with a small real crop
+// (text-only cards read as unclear in review: give every card a picture).
+// columns: [{title, color, at, items: [{kicker, text, sub, warn, at, img, source_width, crop, masks, pin}]}];
+// kicker defaults to '✓ GOOD AT' or, with warn, '⚠ THE CATCH'; pin {x, y} pulses a red ring on the crop.
+export const WinColumns = ({columns, note, palette, font, sound = false}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const sp = (at, cfg = {damping: 13, stiffness: 180}) => (frame < at ? 0 : spring({frame: frame - at, fps, config: cfg}));
+  const W = 410;
+  return <div style={{display: 'flex', flexDirection: 'column', gap: 22, fontFamily: font}}>
+    <div style={{display: 'flex', gap: 22, alignItems: 'stretch'}}>
+      {columns.map((c, ci) => {
+        const h = sp(c.at);
+        return <div key={ci} style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 16}}>
+          <div style={{display: 'flex', alignItems: 'center', gap: 12, borderRadius: 999, padding: '14px 24px', background: c.color, color: '#fff', fontSize: 44, fontWeight: 900, letterSpacing: -1, opacity: Math.min(1, h * 1.5), transform: `translateY(${(1 - h) * -40}px)`}}><span style={{width: 18, height: 18, borderRadius: '50%', background: '#fff'}} />{c.title}</div>
+          {c.items.map((it, i) => {
+            const q = sp(it.at, {damping: 11, stiffness: 190});
+            const tone = it.warn ? {bg: '#FFF4D6', border: '#F2B705', kick: '#9A6A00', text: '#4A3600', sub: '#8A6A1A'} : {bg: '#fff', border: '#1F9D63', kick: '#1A8A56', text: palette.ink, sub: palette.muted};
+            return <div key={i} style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 24, background: tone.bg, border: `4px solid ${tone.border}`, boxShadow: '0 10px 26px rgba(23,25,35,.09)', opacity: Math.min(1, q * 1.6), transform: `translateY(${(1 - q) * 50}px) scale(${0.92 + 0.08 * q})`}}>
+              <div style={{fontSize: 26, fontWeight: 900, letterSpacing: 2, color: tone.kick}}>{it.kicker || (it.warn ? '⚠ THE CATCH' : '✓ GOOD AT')}</div>
+              {it.img ? <div style={{position: 'relative', borderRadius: 14, overflow: 'hidden', border: '2px solid #E3E4EA', alignSelf: 'center'}}><Shot src={it.img} sourceWidth={it.source_width} crop={it.crop} width={W} masks={it.masks || []} />{it.pin && frame >= it.at + 10 ? (() => { const k = W / it.crop.w, r = ((frame - it.at - 10) / fps % 1.2 + 1.2) % 1.2; return <div style={{position: 'absolute', left: (it.pin.x - it.crop.x) * k - 36, top: (it.pin.y - it.crop.y) * k - 36, width: 72, height: 72, borderRadius: '50%', border: '6px solid #E03A22', opacity: 1 - r / 1.2, transform: `scale(${0.6 + r})`}} />; })() : null}</div> : null}
+              <div style={{fontSize: 36, fontWeight: 850, color: tone.text, lineHeight: 1.12, textWrap: 'balance'}}>{it.text}</div>
+              {it.sub ? <div style={{fontSize: 28, fontWeight: 700, color: tone.sub}}>{it.sub}</div> : null}
+              {sound ? <Sfx at={it.at} name="pop" volume={0.35} /> : null}
+            </div>;
+          })}
+        </div>;
+      })}
+    </div>
+    {note ? <div style={{alignSelf: 'center', fontSize: 28, fontWeight: 700, color: palette.muted, opacity: Math.min(1, sp(note.at) * 1.5)}}>{note.text}</div> : null}
   </div>;
 };

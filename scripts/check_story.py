@@ -15,7 +15,7 @@ VIDEO_EXT = (".mov", ".mp4", ".webm")
 ICON_FILE = Path(__file__).resolve().parent.parent / "assets" / "remotion-template" / "src" / "components" / "Icon.jsx"
 # Scene types whose `visual` text the template shows in a box (an empty visual hides the box).
 VISUAL_BOX = {"human-check", "next-action", "ai-handoff"}
-BEATS = ("call_end", "toast", "new_feature", "stoplist", "shot", "compare", "flow", "scrub", "roles", "checks", "access", "plans", "fix", "replay", "send", "tryit", "strips")
+BEATS = ("call_end", "toast", "new_feature", "versus", "duo", "collage", "columns", "verdict", "stoplist", "shot", "compare", "flow", "scrub", "roles", "checks", "access", "plans", "fix", "replay", "send", "tryit", "strips")
 
 
 def icon_names(icon_file: Path = ICON_FILE) -> set[str]:
@@ -49,10 +49,49 @@ def compare_texts(compare: dict) -> list:
     return texts
 
 
+def compare_kit_texts(scene: dict) -> list:
+    """Words in the head-to-head beats: versus tiles, duo tags, collage chips, good-at/catch
+    columns, the verdict, and stamps or labeled marks on a shot."""
+    texts = []
+    for side in (scene.get("versus") or {}).get("sides", []):
+        texts += [side.get("name"), side.get("sub")]
+    duo = scene.get("duo") or {}
+    for key in ("top", "bottom"):
+        part = duo.get(key) or {}
+        texts += [str(part.get("evidence") or "").split("|")[0]] + [m.get("label") for m in part.get("marks", [])]
+    collage = scene.get("collage") or {}
+    texts.append(str(collage.get("evidence") or "").split("|")[0])
+    for item in collage.get("items", []):
+        texts += [item.get("label"), item.get("note")]
+    for column in scene.get("columns") or []:
+        texts.append(column.get("title"))
+        for item in column.get("items", []):
+            texts += [item.get("kicker") or ("THE CATCH" if item.get("warn") else "GOOD AT"), item.get("text"), item.get("sub")]
+    verdict = scene.get("verdict") or {}
+    texts.append(verdict.get("title"))
+    for side in verdict.get("sides") or []:
+        texts += [side.get("name"), side.get("sub"), side.get("result"), side.get("note"), side.get("badge") or ("OUR PICK" if side.get("winner") else None)]
+    for job in verdict.get("jobs") or []:
+        texts += [job.get("job"), job.get("tool")]
+    for chip in verdict.get("chips") or []:
+        texts += [chip.get("kicker"), chip.get("text")]
+    texts.append((verdict.get("follow") or {}).get("text"))
+    shot = scene.get("shot") or {}
+    texts += [st.get("label") for st in (scene.get("stamps") or []) + shot.get("stamps", [])]
+    texts += [m.get("label") for m in shot.get("marks", [])]
+    return texts
+
+
 def screen_words(scene: dict, story: dict) -> int:
     """Authored words a viewer may read at once in this scene, excluding captions and real UI.
     A pain-hook's opening beats fade out when its new-feature card appears, so only the larger
     of the two groups counts."""
+    collage = scene.get("collage") or {}
+    if collage.get("until_sec") is not None and scene.get("shot"):
+        # the collage leaves before the shot comes in, so only the wordier group is on screen
+        alone = words(*compare_kit_texts({"collage": collage}))
+        rest = screen_words({**scene, "collage": None, "label": None, "headline": None}, story)
+        return words(scene.get("label"), scene.get("headline")) + max(alone, rest)
     feature = scene.get("new_feature") or {}
     if scene.get("type") == "pain-hook" and feature:
         card = words(feature.get("date"), feature.get("name"), feature.get("accent"), feature.get("capability"), *[i.get("label") for i in feature.get("items", [])])
@@ -72,6 +111,7 @@ def screen_words(scene: dict, story: dict) -> int:
     texts += [callout.get("title"), callout.get("note")] if not shot.get("board") or words(callout.get("title"), callout.get("note")) > words(*board_texts(shot["board"])) else []
     texts += stoplist_texts(scene["stoplist"]) if scene.get("stoplist") else []
     texts += compare_texts(scene["compare"]) if scene.get("compare") else []
+    texts += compare_kit_texts(scene)
     texts += [item.get("label") for item in scene.get("flow", [])]
     roles = scene.get("roles") or {}
     texts += [(roles.get("you") or {}).get("label"), (roles.get("ai") or {}).get("name")]
@@ -93,7 +133,7 @@ def screen_words(scene: dict, story: dict) -> int:
         texts += [f"{s.get('label')} {s.get('sec')} s" for s in strip.get("segments", []) if s.get("label")]
     plans = scene.get("plans") or {}
     texts += [plans.get("title"), plans.get("feature")] + [plan.get("name") for plan in plans.get("plans", [])]
-    custom = any(scene.get(key) for key in ("stoplist", "compare", "shot", "flow", "scrub", "fix", "replay", "plans", "tryit", "asset", "strips", "call_end", "toast"))
+    custom = any(scene.get(key) for key in ("duo", "collage", "columns", "verdict", "stoplist", "compare", "shot", "flow", "scrub", "fix", "replay", "plans", "tryit", "asset", "strips", "call_end", "toast"))
     if scene.get("type") in {"pain-hook", "before-workflow"} and not custom:
         texts += story.get("before_steps", []) if scene.get("type") == "before-workflow" or not feature else []
     if scene.get("type") == "after-workflow" and not custom:
@@ -103,6 +143,58 @@ def screen_words(scene: dict, story: dict) -> int:
     phase = max(words((tryit.get("consent") or {}).get("ask"), (tryit.get("consent") or {}).get("yes")),
                 words((tryit.get("old") or {}).get("file"), "Ask ChatGPT") if tryit.get("old") else 0) if tryit else 0
     return words(*texts) + phase
+
+
+def playing_times(shot: dict, end: float = 60.0) -> list[float]:
+    """A playing recording keeps changing: count every second it plays (still before
+    hold_start_sec, still after freeze_at_sec)."""
+    num = lambda v: isinstance(v, (int, float))
+    if not is_video(shot.get("src")):
+        return []
+    start = shot.get("hold_start_sec", 0) if num(shot.get("hold_start_sec")) else 0
+    stop = shot["freeze_at_sec"] if num(shot.get("freeze_at_sec")) else end
+    return [start + n for n in range(int(max(0, stop - start)) + 1)] + ([stop] if stop < end else [])
+
+
+def compare_kit_times(scene: dict) -> list[float]:
+    """Change times of the head-to-head beats (seconds from the scene start)."""
+    num = lambda v: isinstance(v, (int, float))
+    times = []
+    versus = scene.get("versus") or {}
+    if num(versus.get("at_sec")):
+        times += [versus["at_sec"], versus["at_sec"] + 12 / 30]  # tiles slide in, VS pops
+    duo = scene.get("duo") or {}
+    if num(duo.get("vs_at_sec")):
+        times.append(duo["vs_at_sec"])
+    for key in ("top", "bottom"):
+        part = duo.get(key) or {}
+        enter = part.get("enter_at_sec", 0) if num(part.get("enter_at_sec")) else 0
+        times += [enter] + [enter + t for t in playing_times(part)]
+        alt = part.get("alt") or {}
+        if num(alt.get("at_sec")):
+            times.append(alt["at_sec"])
+        times += [m["at_sec"] for m in part.get("marks", []) if num(m.get("at_sec"))]
+    collage = scene.get("collage") or {}
+    for item in collage.get("items", []):
+        if num(item.get("at_sec")):
+            times += [item["at_sec"], item["at_sec"] + 6 / 30]  # crop lands, label chip pops
+    if num(collage.get("until_sec")):
+        times.append(collage["until_sec"])
+    for column in scene.get("columns") or []:
+        times += [column["at_sec"]] if num(column.get("at_sec")) else []
+        times += [item["at_sec"] for item in column.get("items", []) if num(item.get("at_sec"))]
+    verdict = scene.get("verdict") or {}
+    if num(verdict.get("at_sec")):
+        times += [verdict["at_sec"]] + ([verdict["at_sec"] + 22 / 30] if any(s.get("winner") for s in verdict.get("sides") or []) else [])
+    for key in ("jobs", "chips"):
+        times += [item["at_sec"] for item in verdict.get(key) or [] if num(item.get("at_sec"))]
+    times += [verdict["follow"]["at_sec"]] if num((verdict.get("follow") or {}).get("at_sec")) else []
+    shot = scene.get("shot") or {}
+    for item in (scene.get("stamps") or []) + shot.get("stamps", []) + shot.get("marks", []):
+        times += [item[k] for k in ("at_sec", "until_sec") if num(item.get(k))]
+    if num(shot.get("enter_at_sec")):
+        times.append(shot["enter_at_sec"])
+    return times
 
 
 def change_times(scene: dict) -> list[float]:
@@ -136,10 +228,7 @@ def change_times(scene: dict) -> list[float]:
     # A playing recording keeps changing: count every second it plays (still before
     # hold_start_sec, still after freeze_at_sec), and the alt clip from its switch onward.
     end = 60.0
-    if is_video(shot.get("src")):
-        start = shot.get("hold_start_sec", 0) if num(shot.get("hold_start_sec")) else 0
-        stop = shot["freeze_at_sec"] if num(shot.get("freeze_at_sec")) else end
-        times += [start + n for n in range(int(max(0, stop - start)) + 1)] + ([stop] if stop < end else [])
+    times += playing_times(shot, end)
     alt = shot.get("alt") or {}
     if num(alt.get("at_sec")):
         times += [alt["at_sec"]] + ([alt["at_sec"] + n for n in range(1, int(end))] if is_video(alt.get("src")) else [])
@@ -167,9 +256,9 @@ def change_times(scene: dict) -> list[float]:
             times.append(compare[key]["at_sec"])
     frames, frame_sec = shot.get("frames") or [], shot.get("frame_sec")
     if len(frames) > 1 and isinstance(frame_sec, (int, float)) and frame_sec > 0:
-        # a looping GIF keeps moving: count the start of every loop as a visible change
-        loop = len(frames) * frame_sec
-        times += [n * loop for n in range(1, int(60 / loop) + 1)]
+        # a looping GIF or a screenshot sequence keeps moving: every frame is a visible change
+        times += [n * frame_sec for n in range(1, int(60 / frame_sec) + 1)]
+    times += compare_kit_times(scene)
     times += [s["at_sec"] for s in scene.get("strips") or [] if isinstance(s.get("at_sec"), (int, float))]
     times += [band["at_sec"] for band in shot.get("focus", []) if isinstance(band.get("at_sec"), (int, float))]
     times += [item["at_sec"] for item in scene.get("flow", []) if isinstance(item.get("at_sec"), (int, float))]
@@ -258,6 +347,147 @@ def shot_errors(sid: str, shot: dict, crop: dict, length: float, public_dir: Pat
             timed(where, row, length, keys=("tally_at_sec",))
 
 
+def compare_kit_errors(sid: str, scene: dict, length: float, public_dir: Path, errors: list, timed, icon) -> None:
+    """Head-to-head beats: versus, duo, collage, columns, verdict, scene stamps, shot marks/stamps."""
+    num = lambda v: isinstance(v, (int, float))
+
+    def picture(where: str, item: dict, need_crop: bool = True) -> None:
+        if not item.get("img") and not item.get("src"):
+            errors.append(f"{where} requires img (a real crop of the tool's screen)")
+            return
+        src = item.get("img") or item.get("src")
+        if not (public_dir / str(src)).is_file():
+            errors.append(f"{where} image not found under public/: {src}")
+        crop = item.get("crop") or {}
+        if need_crop and (not num(item.get("source_width")) or not all(num(crop.get(k)) for k in "xyw") or crop.get("w", 0) <= 0):
+            errors.append(f"{where} requires source_width and crop {{x, y, w}} in source pixels")
+
+    def marks(where: str, items) -> None:
+        for index, mark in enumerate(items or []):
+            timed(f"{where}.marks[{index}]", mark, length)
+            if mark.get("kind") not in ("x", "ring", "pulse") or not num(mark.get("x")) or not num(mark.get("y")):
+                errors.append(f"{where}.marks[{index}] requires kind (x, ring or pulse) and x, y in source pixels")
+            if "until_sec" in mark and (not num(mark["until_sec"]) or not 0 < mark["until_sec"] <= length):
+                errors.append(f"{where}.marks[{index}].until_sec must be inside the scene")
+
+    def stamps(where: str, items) -> None:
+        for index, stamp in enumerate(items or []):
+            timed(f"{where}.stamps[{index}]", stamp, length)
+            if not stamp.get("label"):
+                errors.append(f"{where}.stamps[{index}] requires label")
+
+    shot = scene.get("shot") or {}
+    marks(f"{sid}.shot", shot.get("marks"))
+    stamps(f"{sid}.shot", shot.get("stamps"))
+    stamps(sid, scene.get("stamps"))
+    if "enter_at_sec" in shot:
+        timed(f"{sid}.shot", shot, length, keys=("enter_at_sec",))
+    versus = scene.get("versus")
+    if versus is not None:
+        timed(f"{sid}.versus", versus, length)
+        sides = (versus or {}).get("sides") or []
+        if len(sides) != 2:
+            errors.append(f"{sid}.versus needs exactly two sides")
+        for index, side in enumerate(sides):
+            if not side.get("name"):
+                errors.append(f"{sid}.versus.sides[{index}] requires name")
+            picture(f"{sid}.versus.sides[{index}]", side, need_crop=False)
+    duo = scene.get("duo")
+    if duo is not None:
+        for key in ("top", "bottom"):
+            part = (duo or {}).get(key)
+            where = f"{sid}.duo.{key}"
+            if not isinstance(part, dict):
+                errors.append(f"{where} is required (a shot of each tool's own screen)")
+                continue
+            if not part.get("evidence"):
+                errors.append(f"{where} requires evidence (the tool tag, e.g. 'ChatGPT|our test')")
+            picture(where, part)
+            if "enter_at_sec" in part:
+                timed(where, part, length, keys=("enter_at_sec",))
+            marks(where, part.get("marks"))
+        if "vs_at_sec" in (duo or {}):
+            timed(f"{sid}.duo", duo, length, keys=("vs_at_sec",))
+    collage = scene.get("collage")
+    if collage is not None:
+        items = (collage or {}).get("items") or []
+        if not 1 <= len(items) <= 4:
+            errors.append(f"{sid}.collage needs 1-4 items")
+        for index, item in enumerate(items):
+            where = f"{sid}.collage.items[{index}]"
+            timed(where, item, length)
+            if not item.get("label") or not num(item.get("width")) or not num(item.get("x")) or not num(item.get("y")):
+                errors.append(f"{where} requires label, width, x and y")
+            if item.get("icon") is not None:
+                icon(where, item["icon"])
+            picture(where, item)
+        if "until_sec" in (collage or {}):
+            timed(f"{sid}.collage", collage, length, keys=("until_sec",))
+    columns = scene.get("columns")
+    if columns is not None:
+        if not isinstance(columns, list) or len(columns) != 2:
+            errors.append(f"{sid}.columns needs two columns (one per tool)")
+        for ci, column in enumerate(columns if isinstance(columns, list) else []):
+            where = f"{sid}.columns[{ci}]"
+            timed(where, column, length)
+            if not column.get("title") or not 1 <= len(column.get("items") or []) <= 3:
+                errors.append(f"{where} requires title and 1-3 items")
+            for index, item in enumerate(column.get("items") or []):
+                timed(f"{where}.items[{index}]", item, length)
+                if not item.get("text"):
+                    errors.append(f"{where}.items[{index}] requires text")
+                if not item.get("img"):
+                    errors.append(f"{where}.items[{index}] requires img: text-only cards read as unclear")
+                else:
+                    picture(f"{where}.items[{index}]", item)
+    verdict = scene.get("verdict")
+    if verdict is not None:
+        timed(f"{sid}.verdict", verdict, length)
+        verdict = verdict or {}
+        if not verdict.get("title"):
+            errors.append(f"{sid}.verdict requires title (say the test's scope, e.g. 'Our test · 1 city · 4 tries each')")
+        for index, side in enumerate(verdict.get("sides") or []):
+            if not side.get("name") or not side.get("result") or not isinstance(side.get("ok"), bool):
+                errors.append(f"{sid}.verdict.sides[{index}] requires name, result and ok (true/false)")
+        for index, job in enumerate(verdict.get("jobs") or []):
+            where = f"{sid}.verdict.jobs[{index}]"
+            timed(where, job, length)
+            if not job.get("job") or not job.get("tool"):
+                errors.append(f"{where} requires job and tool")
+            icon(where, job.get("icon"))
+            picture(where, job)
+        for index, chip in enumerate(verdict.get("chips") or []):
+            timed(f"{sid}.verdict.chips[{index}]", chip, length)
+            icon(f"{sid}.verdict.chips[{index}]", chip.get("icon"))
+            if not chip.get("text"):
+                errors.append(f"{sid}.verdict.chips[{index}] requires text")
+        if verdict.get("follow") is not None:
+            timed(f"{sid}.verdict.follow", verdict["follow"], length)
+        if not verdict.get("sides") and not verdict.get("jobs") and not verdict.get("chips"):
+            errors.append(f"{sid}.verdict needs sides, jobs or chips")
+
+
+def score_errors(story: dict) -> list[str]:
+    """story.score: the small running score in the label row (absolute seconds)."""
+    score = story.get("score")
+    if score is None:
+        return []
+    num = lambda v: isinstance(v, (int, float))
+    errors = []
+    start, end = score.get("start_sec"), score.get("end_sec")
+    if not num(start) or not num(end) or end <= start:
+        return ["score requires start_sec < end_sec (seconds in the whole video)"]
+    sides = score.get("sides") or []
+    if len(sides) != 2:
+        errors.append("score needs exactly two sides")
+    for index, side in enumerate(sides):
+        if not side.get("name") or not side.get("result") or not isinstance(side.get("ok"), bool):
+            errors.append(f"score.sides[{index}] requires name, result and ok (true/false)")
+        if not num(side.get("at_sec")) or not start <= side["at_sec"] < end:
+            errors.append(f"score.sides[{index}].at_sec must be between score.start_sec and end_sec")
+    return errors
+
+
 def check(story: dict, public_dir: Path, icons: set[str]) -> list[str]:
     errors: list[str] = []
 
@@ -322,6 +552,7 @@ def check(story: dict, public_dir: Path, icons: set[str]) -> list[str]:
                 if not isinstance(band.get("y"), (int, float)) or not isinstance(band.get("h"), (int, float)) or band.get("h", 0) <= 0:
                     errors.append(f"{sid}.shot.focus[{index}] requires source y and positive h")
             shot_errors(sid, shot, crop, length, public_dir, errors, timed)
+        compare_kit_errors(sid, scene, length, public_dir, errors, timed, icon)
         stoplist = scene.get("stoplist")
         if stoplist is not None:
             rows = (stoplist or {}).get("rows") or []
@@ -459,7 +690,7 @@ def check(story: dict, public_dir: Path, icons: set[str]) -> list[str]:
             errors.append(f"{sid}: {count} words on screen (max {LIMITS['screen_words_max']}); cut text or split it into beats")
         start = float(scene.get("start_sec", 0))
         cards = [float(t["start_sec"]) - start for t in story.get("transitions", []) if 0 < float(t.get("start_sec", -1)) - start < length]
-        times = sorted(change_times(scene) + cards) + [length]
+        times = sorted(t for t in change_times(scene) + cards if t < length) + [length]
         gaps = [later - earlier for earlier, later in zip(times, times[1:])]
         if gaps and max(gaps) > LIMITS["static_hold_max_sec"] + 0.01:
             errors.append(f"{sid}: screen stays unchanged for {max(gaps):.1f}s (max {LIMITS['static_hold_max_sec']}); add a beat or shorten the scene")
@@ -524,7 +755,7 @@ def main() -> int:
     args = parser.parse_args()
     story = json.loads(args.story.read_text(encoding="utf-8"))
     public = args.story.resolve().parent.parent / "public"
-    errors = check(story, public, icon_names()) + transition_errors(story) + cover_errors(story, public)
+    errors = check(story, public, icon_names()) + transition_errors(story) + cover_errors(story, public) + score_errors(story)
     report = {"ok": not errors, "errors": errors, "variety": variety_notes(story),
               "screen_words": {s.get("id"): screen_words(s, story) for s in story.get("scenes", [])}}
     print(json.dumps(report, ensure_ascii=False, indent=2))
