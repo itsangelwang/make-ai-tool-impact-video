@@ -68,7 +68,7 @@ export const FeatureIntro = ({at, feature, palette, font, sound = false, highlig
       })}</div> : null}
     </div>
     <Burst x={468} y={300} at={at} size={760} color={palette.cool} />
-    {sound ? <><Sfx at={at} name="swish" volume={0.45} /><Sfx at={at + 4} name="coin" volume={0.55} />{items.slice(0, 3).map((_, i) => <Sfx key={i} at={at + 12 + i * 6} name="pop" volume={0.4} />)}</> : null}
+    {sound ? <><Sfx at={at} name="swish" volume={0.45} /><Sfx at={at + 4} name="pop" volume={0.4} />{items.slice(0, 3).map((_, i) => <Sfx key={i} at={at + 12 + i * 6} name="pop" volume={0.4} />)}</> : null}
   </div>;
 };
 
@@ -373,7 +373,7 @@ export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], 
     {sound && click ? <Sfx at={click.at} name="return" kind="click" volume={0.6} /> : null}
     {sound && reveal ? <Sfx at={reveal.at} name="swish" volume={0.3} /> : null}
     {sound && zoom ? <Sfx at={zoom.at} name="swish" volume={0.25} /> : null}
-    {sound && wait ? <Sfx at={wait.at + (wait.frames || 30)} name="coin" volume={0.45} /> : null}
+    {sound && wait ? <Sfx at={wait.at + (wait.frames || 30)} name="pop" volume={0.4} /> : null}
     {sound && callout ? <Sfx at={callout.at} name="pop" volume={0.5} /> : null}
   </div>;
 };
@@ -501,7 +501,7 @@ export const Toast = ({toast, palette, font, sound = false}) => {
       </div>
       <div style={{fontSize: 24, fontWeight: 500, color: palette.muted, alignSelf: 'flex-start'}}>now</div>
     </div>
-    {sound ? <Sfx at={toast.at} name="notify" volume={0.55} /> : null}
+    {sound ? <Sfx at={toast.at} name="pop" volume={0.5} /> : null}
   </div>;
 };
 

@@ -27,7 +27,7 @@ The first scene must show the audience/task pain. Mention the product only after
 
 Treat a tool or feature as new when its official announcement is within the last 90 days, or when the user asks to highlight it. Record the announcement date in the claim's `support`. Then make the newness visible at these points, and only these:
 
-1. **Right after the pain (first scene, within about three seconds of the pain line):** one sentence that says it is new and what it changes for this task, such as "ChatGPT's new update turns this into one paste." Add a small on-screen label such as "NEW in <product>". Never open the video with the announcement itself.
+1. **Right after the old way's gap:** pain first, then what the old way (including older AI tools) still leaves to the person, then one sentence that says the tool is new and what it changes for this task, such as "Now on ChatGPT Plus too: dots, helpers that keep a job going." Add a small on-screen label such as "NEW in <product>". Never open the video with the announcement itself, and never jump from the pain straight to the tool: viewers found "the price dropped → now on ChatGPT Plus: dots" a non sequitur, because nothing had yet shown why a new tool was needed (dots part 1, 2026-12). This can put the "new" line about 12 seconds in; the cover's "New in …" kicker carries the newness until then.
 2. **At the AI handoff result:** name the new capability by what the viewer now sees, not by its marketing name alone, such as "New in GPT-6: not just text. A table, and a chart." Mark the reveal with a short "NEW" stamp and sound.
 3. **When a second new capability appears:** flag it once, such as "Here's the new trick: ask it to build a calculator."
 4. **In the next action:** state current access from the official source with its boundary ("rolling out to all plans", "beta, US only").
@@ -36,6 +36,15 @@ Treat a tool or feature as new when its official announcement is within the last
 When the release upgrades something the product already did, say "upgraded" instead of "new" and make the delta itself the evidence: an old-vs-new value bar with its source, the real UI showing the new value (zoom on a label such as "720p · 0:15"), and, for a longer or faster output, a progress marker at the old limit that the result visibly passes (see "Lessons from the Google Vids video" in [visual-system.md](visual-system.md)).
 
 Every "new" must be followed by what changed; never say "new" or "just launched" without it. Do not claim it is better than the previous version unless a source supports that comparison. When the feature is not new, skip this section rather than implying novelty. For a missed-it backup topic, say once near the start how long it has been available ("It's been in ChatGPT since March, and most people never found it").
+
+## Series: part 1 and part 2
+
+Split a story into parts only when the second part needs time to pass (the AI works for days, a result comes back next week).
+
+- Part 1 stands alone: it has its own before → change → after → human check, and is understandable without part 2. End it on the one open question part 2 answers ("Will it message me? Follow to find out."), never on a promised result.
+- Say only what the AI said it would do ("It replied: daily checks, it'll message me if it changes"), not that it will; whether it does is part 2's evidence.
+- Part 2 opens with a 2–3 second recap of part 1 (the task object, the job, the rule), then answers the question with what actually happened.
+- Both parts share the cover layout and colors, with a small "Part 1" / "Part 2" marker in the same spot; see [packaging.md](packaging.md).
 
 Choose one concrete example thread before writing scenes. Reuse its task object, decision, unfinished item, owner, date, and source artifact wherever those concepts appear. The new workflow must show the exact handoff: direct workspace search, file import, upload, connection, prompt, or capture action supported by evidence.
 
