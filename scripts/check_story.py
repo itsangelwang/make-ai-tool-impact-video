@@ -15,7 +15,7 @@ VIDEO_EXT = (".mov", ".mp4", ".webm")
 ICON_FILE = Path(__file__).resolve().parent.parent / "assets" / "remotion-template" / "src" / "components" / "Icon.jsx"
 # Scene types whose `visual` text the template shows in a box (an empty visual hides the box).
 VISUAL_BOX = {"human-check", "next-action", "ai-handoff"}
-BEATS = ("call_end", "toast", "new_feature", "versus", "duo", "collage", "columns", "verdict", "stoplist", "shot", "compare", "flow", "scrub", "roles", "checks", "access", "plans", "fix", "replay", "send", "tryit", "strips")
+BEATS = ("call_end", "toast", "new_feature", "versus", "duo", "collage", "columns", "verdict", "stoplist", "shot", "compare", "flow", "scrub", "roles", "checks", "access", "plans", "fix", "replay", "send", "tryit", "strips", "watch", "hero")
 
 
 def icon_names(icon_file: Path = ICON_FILE) -> set[str]:
@@ -93,8 +93,11 @@ def screen_words(scene: dict, story: dict) -> int:
         rest = screen_words({**scene, "collage": None, "label": None, "headline": None}, story)
         return words(scene.get("label"), scene.get("headline")) + max(alone, rest)
     feature = scene.get("new_feature") or {}
-    if scene.get("type") == "pain-hook" and feature:
-        card = words(feature.get("date"), feature.get("name"), feature.get("accent"), feature.get("capability"), *[i.get("label") for i in feature.get("items", [])])
+    phone = bool((scene.get("toast") or {}).get("phone"))
+    if feature and (scene.get("type") == "pain-hook" or phone):
+        # the beats under the card fade and blur when it appears (a phone row takes its flow with it)
+        name = [] if feature.get("hide_title") else [feature.get("name"), feature.get("accent")]
+        card = words(feature.get("date"), *name, feature.get("capability"), *[i.get("label") for i in feature.get("items", [])])
         rest = screen_words({**scene, "new_feature": None, "label": None, "headline": None}, story)
         return words(scene.get("label"), scene.get("headline")) + max(card, rest)
     texts = [scene.get("label"), scene.get("headline"), scene.get("new_tag")]
@@ -105,13 +108,25 @@ def screen_words(scene: dict, story: dict) -> int:
     texts += [item.get("label") for item in feature.get("items", [])]
     shot = scene.get("shot") or {}
     callout = shot.get("callout") or {}
+    if shot.get("callouts"):
+        # callouts replace each other: only the wordiest one is on screen
+        callout = max(shot["callouts"], key=lambda c: words(c.get("title"), c.get("note")))
     texts += [(shot.get("stamp") or {}).get("label"), (shot.get("summary") or {}).get("text")]
     # shot.board slides over the whole screenshot, hiding the callout inside it
     texts += board_texts(shot["board"]) if shot.get("board") else []
-    texts += [callout.get("title"), callout.get("note")] if not shot.get("board") or words(callout.get("title"), callout.get("note")) > words(*board_texts(shot["board"])) else []
+    callout_texts = [callout.get("title"), callout.get("note")] if not shot.get("board") or words(callout.get("title"), callout.get("note")) > words(*board_texts(shot["board"])) else []
+    loupes = loupe_texts(shot)
+    starts = [l["at_sec"] for l in shot.get("loupes", []) if isinstance(l.get("at_sec"), (int, float))]
+    if starts and isinstance(callout.get("until_sec"), (int, float)) and callout["until_sec"] <= min(starts):
+        # the callout leaves before the first loupe: only the wordier of the two is on screen
+        callout_texts, loupes = (callout_texts, []) if words(*callout_texts) >= words(*loupes) else ([], loupes)
+    texts += callout_texts + loupes
     texts += stoplist_texts(scene["stoplist"]) if scene.get("stoplist") else []
     texts += compare_texts(scene["compare"]) if scene.get("compare") else []
     texts += compare_kit_texts(scene)
+    texts += watch_texts(scene.get("watch") or {})
+    tag = (scene.get("hero") or {}).get("tag") or {}
+    texts += [tag.get("label"), tag.get("from"), tag.get("to"), tag.get("save")]
     texts += [item.get("label") for item in scene.get("flow", [])]
     roles = scene.get("roles") or {}
     texts += [(roles.get("you") or {}).get("label"), (roles.get("ai") or {}).get("name")]
@@ -133,7 +148,7 @@ def screen_words(scene: dict, story: dict) -> int:
         texts += [f"{s.get('label')} {s.get('sec')} s" for s in strip.get("segments", []) if s.get("label")]
     plans = scene.get("plans") or {}
     texts += [plans.get("title"), plans.get("feature")] + [plan.get("name") for plan in plans.get("plans", [])]
-    custom = any(scene.get(key) for key in ("duo", "collage", "columns", "verdict", "stoplist", "compare", "shot", "flow", "scrub", "fix", "replay", "plans", "tryit", "asset", "strips", "call_end", "toast"))
+    custom = any(scene.get(key) for key in ("duo", "collage", "columns", "verdict", "stoplist", "compare", "shot", "flow", "scrub", "fix", "replay", "plans", "tryit", "asset", "strips", "call_end", "toast", "watch", "hero"))
     if scene.get("type") in {"pain-hook", "before-workflow"} and not custom:
         texts += story.get("before_steps", []) if scene.get("type") == "before-workflow" or not feature else []
     if scene.get("type") == "after-workflow" and not custom:
@@ -143,6 +158,30 @@ def screen_words(scene: dict, story: dict) -> int:
     phase = max(words((tryit.get("consent") or {}).get("ask"), (tryit.get("consent") or {}).get("yes")),
                 words((tryit.get("old") or {}).get("file"), "Ask ChatGPT") if tryit.get("old") else 0) if tryit else 0
     return words(*texts) + phase
+
+
+def watch_texts(watch: dict) -> list:
+    """The watch calendar's words; phase2 swaps the title and checks label, so only the wordier pair counts."""
+    if not watch:
+        return []
+    first = [watch.get("title"), watch.get("checks_label")]
+    phase2 = watch.get("phase2") or {}
+    second = [phase2.get("title"), phase2.get("checks_label") or watch.get("checks_label")] if phase2 else []
+    texts = first if words(*first) >= words(*second) else second
+    labels = [watch.get("set_label", "Set")] if watch.get("set_index") is not None else []
+    labels += ["Today"] if watch.get("today_index") is not None else []
+    # the day tiles ("THU 3") read as one calendar picture, not as text, so they are not counted
+    return texts + labels + [f.get("label") for f in watch.get("flags", [])] + [(watch.get("ask") or {}).get("text")]
+
+
+def loupe_texts(shot: dict) -> list:
+    """Loupes replace each other: only the wordiest label (and chat name) counts."""
+    best = []
+    for loupe in shot.get("loupes", []):
+        texts = [loupe.get("label"), (loupe.get("chat") or {}).get("name")]
+        if words(*texts) > words(*best):
+            best = texts
+    return best
 
 
 def playing_times(shot: dict, end: float = 60.0) -> list[float]:
@@ -197,6 +236,21 @@ def compare_kit_times(scene: dict) -> list[float]:
     return times
 
 
+def watch_times(watch: dict) -> list[float]:
+    """The watch calendar: tiles pop in turn, then the checks, today, each flag, the ask and the phase2 flip."""
+    num = lambda v: isinstance(v, (int, float))
+    if not num(watch.get("at_sec")):
+        return []
+    at = watch["at_sec"]
+    times = [at] + [at + (4 + 2 * i) / 30 for i in range(len(watch.get("days", [])))] + [at + 8 / 30]
+    times += [watch[k] for k in ("checks_at_sec", "today_at_sec") if num(watch.get(k))]
+    times += [f["at_sec"] for f in watch.get("flags", []) if num(f.get("at_sec"))]
+    for key in ("ask", "phase2"):
+        if num((watch.get(key) or {}).get("at_sec")):
+            times.append(watch[key]["at_sec"])
+    return times
+
+
 def change_times(scene: dict) -> list[float]:
     """Seconds (from scene start) at which something new appears on screen."""
     times = [0.0]
@@ -204,6 +258,9 @@ def change_times(scene: dict) -> list[float]:
         item = scene.get(key)
         if isinstance(item, dict) and isinstance(item.get("at_sec"), (int, float)):
             times.append(item["at_sec"])
+    feature = scene.get("new_feature") or {}
+    if feature.get("entry") and isinstance(feature.get("at_sec"), (int, float)):
+        times += [feature["at_sec"] + 14 / 30, feature["at_sec"] + 26 / 30]  # the entry shot slides in, then its ring
     scrub = scene.get("scrub") or {}
     if isinstance(scrub.get("at_sec"), (int, float)):
         # The playhead keeps jumping for six moves of 22 frames each.
@@ -259,6 +316,21 @@ def change_times(scene: dict) -> list[float]:
         # a looping GIF or a screenshot sequence keeps moving: every frame is a visible change
         times += [n * frame_sec for n in range(1, int(60 / frame_sec) + 1)]
     times += compare_kit_times(scene)
+    for loupe in shot.get("loupes", []):
+        if num(loupe.get("at_sec")):
+            times.append(loupe["at_sec"])
+            if loupe.get("chat") and loupe["chat"].get("side") != "right":
+                times.append(loupe["at_sec"] + 12 / 30)  # "typing" dots, then the reply bubble
+        if num(loupe.get("until_sec")):
+            times.append(loupe["until_sec"])
+    for pan in shot.get("pans", []):
+        if num(pan.get("at_sec")):
+            times += [pan["at_sec"], pan["at_sec"] + pan.get("frames", 24) / 30]
+    times += [c["at_sec"] for c in shot.get("callouts", []) if num(c.get("at_sec"))]
+    times += [c["until_sec"] for c in shot.get("callouts", []) if num(c.get("until_sec"))]
+    times += watch_times(scene.get("watch") or {})
+    tag = (scene.get("hero") or {}).get("tag") or {}
+    times += [tag[k] for k in ("at_sec", "drop_sec") if num(tag.get(k))]
     times += [s["at_sec"] for s in scene.get("strips") or [] if isinstance(s.get("at_sec"), (int, float))]
     times += [band["at_sec"] for band in shot.get("focus", []) if isinstance(band.get("at_sec"), (int, float))]
     times += [item["at_sec"] for item in scene.get("flow", []) if isinstance(item.get("at_sec"), (int, float))]
@@ -675,6 +747,53 @@ def check(story: dict, public_dir: Path, icons: set[str]) -> list[str]:
                     errors.append(f"{sid}.tryit.old requires file (use a placeholder name such as old-call-xxx.mp3)")
                 elif isinstance(old.get("at_sec"), (int, float)) and isinstance(consent.get("at_sec"), (int, float)) and old["at_sec"] - consent["at_sec"] < 1.0:
                     errors.append(f"{sid}.tryit.old must start at least 1 s after consent")
+        watch = scene.get("watch")
+        if watch is not None:
+            timed(f"{sid}.watch", watch, length)
+            days = (watch or {}).get("days") or []
+            if not 3 <= len(days) <= 10:
+                errors.append(f"{sid}.watch needs 3-10 days ({{w, d}} tiles)")
+            for key in ("set_index", "today_index"):
+                if key in watch and not (isinstance(watch[key], int) and 0 <= watch[key] < len(days)):
+                    errors.append(f"{sid}.watch.{key} must point at one of the days")
+            for key in ("checks_at_sec", "today_at_sec"):
+                if key in watch:
+                    timed(f"{sid}.watch", watch, length, keys=(key,))
+            for index, flag in enumerate(watch.get("flags", [])):
+                timed(f"{sid}.watch.flags[{index}]", flag, length)
+                if not (isinstance(flag.get("index"), int) and 0 <= flag["index"] < len(days)) or not flag.get("label"):
+                    errors.append(f"{sid}.watch.flags[{index}] requires label and an index into days")
+            for key in ("ask", "phase2"):
+                if watch.get(key) is not None:
+                    timed(f"{sid}.watch.{key}", watch[key], length)
+                    logo = watch[key].get("logo")
+                    if logo and not (public_dir / logo).is_file():
+                        errors.append(f"{sid}.watch.{key}.logo not found under public/: {logo}")
+        hero = scene.get("hero")
+        if hero is not None:
+            if not hero.get("src") or not (public_dir / hero["src"]).is_file():
+                errors.append(f"{sid}.hero.src not found under public/: {hero.get('src')}")
+            if hero.get("tag") is not None:
+                timed(f"{sid}.hero.tag", hero["tag"], length, keys=("at_sec", "drop_sec"))
+                if not hero["tag"].get("from") or not hero["tag"].get("to"):
+                    errors.append(f"{sid}.hero.tag requires from and to")
+        for index, loupe in enumerate((shot or {}).get("loupes", [])):
+            timed(f"{sid}.shot.loupes[{index}]", loupe, length)
+            pieces = loupe.get("pieces") or []
+            if not pieces or not all(all(isinstance(pc.get(k), (int, float)) for k in "xywh") for pc in pieces):
+                errors.append(f"{sid}.shot.loupes[{index}] needs pieces [{{x, y, w, h}}] in source pixels")
+            chat = loupe.get("chat") or {}
+            if chat.get("avatar") and not (public_dir / chat["avatar"]).is_file():
+                errors.append(f"{sid}.shot.loupes[{index}].chat.avatar not found under public/: {chat['avatar']}")
+        for index, pan in enumerate((shot or {}).get("pans", [])):
+            timed(f"{sid}.shot.pans[{index}]", pan, length)
+            pc, crop0 = pan.get("crop") or {}, (shot or {}).get("crop") or {}
+            if not all(isinstance(pc.get(k), (int, float)) for k in "xywh") or pc.get("h", 0) <= 0:
+                errors.append(f"{sid}.shot.pans[{index}].crop requires x, y, w, h")
+            elif crop0.get("h") and abs(pc["w"] / pc["h"] - crop0["w"] / crop0["h"]) > 0.03 * crop0["w"] / crop0["h"]:
+                errors.append(f"{sid}.shot.pans[{index}].crop must keep shot.crop's aspect ratio")
+        for index, callout in enumerate((shot or {}).get("callouts", [])):
+            timed(f"{sid}.shot.callouts[{index}]", callout, length)
         access = scene.get("access")
         if access is not None:
             timed(f"{sid}.access", access, length)

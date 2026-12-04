@@ -7,6 +7,7 @@ import {FONTS, Headline, VerticalImpact, localeOf, phaseOf} from './VerticalImpa
 //   headline: "3 quotes, *one paste*",  // one promise; *word* takes the accent color
 //   kicker: "New in ChatGPT",            // optional small chip above the headline
 //   logo: "assets/chatgpt-icon.png",      // optional official icon, shown in the chip
+//   part: "Part 1",                        // optional series marker, top right
 //   frame_sec: 14.2,                       // the video moment shown as real evidence
 //   crop: {x: 40, y: 320, w: 1000, h: 900} // the part of that 1080x1920 frame to show
 // }
@@ -46,7 +47,13 @@ export const Cover = ({story, ratio = '9:16'}) => {
   return (
     <AbsoluteFill style={{background: phaseOf('ai-handoff', story.palette).paper, fontFamily: font, color: story.palette.ink}}>
       <div style={{position: 'absolute', left: 64, right: 64, top: tall ? 270 : 64, bottom: tall ? 270 : 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: tall ? 44 : 34}}>
-        <div style={{alignSelf: 'stretch'}}>
+        <div style={{alignSelf: 'stretch', position: 'relative'}}>
+          {cover.part ? (
+            // Series marker (e.g. "Part 1"): same spot and style on every cover of the series.
+            <div style={{position: 'absolute', right: 0, top: 0, padding: '12px 26px', borderRadius: 999, border: `4px solid ${story.palette.ink}`, color: story.palette.ink, fontSize: 46, fontWeight: 800, letterSpacing: 0.5, lineHeight: 1.1}}>
+              {cover.part}
+            </div>
+          ) : null}
           {cover.kicker ? (
             <div style={{display: 'inline-flex', alignItems: 'center', gap: 16, padding: '12px 26px', borderRadius: 999, background: story.palette.ink, color: '#fff', fontSize: 46, fontWeight: 700, letterSpacing: 0.5}}>
               {cover.logo ? <Img src={staticFile(cover.logo)} style={{width: 52, height: 52, objectFit: 'contain'}} /> : null}

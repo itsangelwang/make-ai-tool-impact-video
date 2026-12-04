@@ -84,7 +84,7 @@ Scaffold the vertical project:
 python3 <skill-dir>/scripts/scaffold_project.py <project-dir>/video
 ```
 
-Populate `video/src/story.json` and set its `language` to the English market (override any built-in label with an optional `labels` object). Express the new-feature card, real screenshot clicks and reveals, the you/AI role strip, human checks, and access chips through the story beats in [references/visual-system.md](references/visual-system.md) instead of a custom composition, and check them with `scripts/check_story.py`. Add cleared assets under `video/public/assets/`, and validate sources:
+Populate `video/src/story.json` and set its `language` to the English market (override any built-in label with an optional `labels` object). Express the new-feature card, real screenshot clicks and reveals, the you/AI role strip, loupes that read the real reply line by line, a calendar for anything that runs over days, human checks, and access chips through the story beats in [references/visual-system.md](references/visual-system.md) instead of a custom composition, and check them with `scripts/check_story.py`. Add cleared assets under `video/public/assets/`, and validate sources:
 
 ```bash
 python3 <skill-dir>/scripts/validate_sources.py \
@@ -184,8 +184,11 @@ python3 <skill-dir>/scripts/beat_snap.py <project-dir>/video/src/story.json --be
   --track-anchor 26.29 --track-ending 83.68
 python3 <skill-dir>/scripts/mix_story_audio.py --timeline <project-dir>/video/src/timeline.json \
   --cues <project-dir>/video/public/audio/cues --music <project-dir>/music/track.mp3 \
-  --output <project-dir>/video/public/audio/mix.wav --ending-jump 60
+  --output <project-dir>/video/public/audio/mix.wav --ending-jump 60 \
+  --levels "0:0.75,11.6:0.75,12:0.85,16.5:1"
 ```
+
+`--levels` shapes the music to the story before ducking (see pacing-and-review.md); leave it out for a flat bed.
 
 Without a usable track or recorded sounds, fall back to `generate_story_audio.py music|sfx` and say so. After rendering, measure loudness (`-af loudnorm=print_format=json`). Bring it to about -16 LUFS with a true peak at or below -1.5 dB: when only the peak is too high, run `python3 <skill-dir>/scripts/limit_peaks.py <project-dir>/video/renders/final.mp4`; when the whole mix is off, use a `volume` remux. Do not rerender unchanged visuals solely to replace narration.
 

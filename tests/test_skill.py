@@ -639,6 +639,16 @@ class FitTimelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fit_timeline.fit(self.timeline(), [2.0, 2.0])
 
+    def test_fast_clip_keeps_caption_up_to_read(self):
+        # a TTS clip much shorter than its words: the caption still stays up for words / 4.4 s
+        fitted = fit_timeline.fit(self.timeline(), [0.6, 0.7, 0.5, 3.0])
+        for cue in fitted["captions"][:3]:
+            n = len(fit_timeline.WORD.findall(cue["text"]))
+            self.assertGreaterEqual(cue["end_sec"] - cue["start_sec"], n / 4.4)
+            self.assertLess(cue["audio_sec"], cue["end_sec"] - cue["start_sec"])
+        cue_errors = [e for e in timeline_validator.validate({**fitted, "duration_sec": 60}) if "too fast" in e]
+        self.assertEqual(cue_errors, [])
+
 
 class StoryAudioTests(unittest.TestCase):
     def test_music_follows_events_and_stops_on_reveal(self):
@@ -762,6 +772,30 @@ class StoryBeatTests(unittest.TestCase):
         self.assertTrue(any("not found" in e for e in errors))
         self.assertTrue(any("click.at_sec" in e for e in errors))
         self.assertTrue(any("rocket" in e for e in errors))
+
+    def test_dots_beats_count_as_changes_and_are_checked(self):
+        story = self.story()
+        self.assertEqual(story["cover"].get("part"), "Part 1")
+        self.assertTrue(any(t.get("art") == "dot-tag" and t.get("art_from") and t.get("art_to") for t in story["transitions"]))
+        keys = {key for scene in story["scenes"] for key in scene} | {key for scene in story["scenes"] for key in scene.get("shot", {})}
+        self.assertTrue({"watch", "loupes", "pans"} <= keys)
+        self.assertTrue({"bell", "tag", "chat", "cart", "home"} <= check_story.icon_names())
+        # a scene held only by a watch calendar and its flags is not static
+        watch = {"at_sec": 0.2, "title": "Price watch", "days": [{"w": "MON", "d": n} for n in range(1, 8)], "set_index": 0,
+                 "checks_at_sec": 0.6, "flags": [{"index": 3, "label": "Sale ends", "at_sec": 3.5}, {"index": 6, "label": "Watch ends", "at_sec": 6.8}],
+                 "ask": {"text": "?", "at_sec": 7.4}}
+        scene = {"id": "w", "type": "next-action", "label": "Try it", "headline": "One dot", "start_sec": 0, "end_sec": 9, "watch": watch}
+        self.assertEqual(check_story.check({"scenes": [scene]}, self.TEMPLATE / "public", check_story.icon_names()), [])
+        # loupes and a tag drop count too
+        times = check_story.change_times({"shot": {"loupes": [{"at_sec": 1.0, "until_sec": 3.0, "chat": {"name": "AI"}}]}, "hero": {"tag": {"at_sec": 0.5, "drop_sec": 2.0}}})
+        self.assertTrue({1.0, 1.4, 3.0, 0.5, 2.0} <= {round(t, 2) for t in times})
+        watch["flags"][0]["index"] = 12
+        scene["shot"] = {"src": "assets/example-ui.svg", "source_width": 1600, "crop": {"x": 0, "y": 0, "w": 1600, "h": 500},
+                         "loupes": [{"at_sec": 1.0}], "pans": [{"at_sec": 2.0, "crop": {"x": 0, "y": 0, "w": 800, "h": 800}}]}
+        errors = " ".join(check_story.check({"scenes": [scene]}, self.TEMPLATE / "public", check_story.icon_names()))
+        self.assertIn("watch.flags[0] requires label and an index", errors)
+        self.assertIn("loupes[0] needs pieces", errors)
+        self.assertIn("pans[0].crop must keep", errors)
 
     def test_reading_load_and_static_screens_are_flagged(self):
         story = self.story()
@@ -1022,6 +1056,21 @@ class MixStoryAudioTests(unittest.TestCase):
 
     def test_short_pauses_count_as_speech(self):
         self.assertEqual(mix_audio.speech_spans([0.0, 1.2, 3.0], [1.0, 1.0, 1.0]), [(0.0, 2.2), (3.0, 4.0)])
+
+    def test_levels_envelope_shapes_the_music(self):
+        levels = mix_audio.parse_levels("2:1, 0:0.5")
+        self.assertEqual(levels, [(0.0, 0.5), (2.0, 1.0)])
+        self.assertAlmostEqual(mix_audio.level_at(levels, 1.0), 0.75)
+        self.assertEqual(mix_audio.level_at(levels, 9.0), 1.0)
+        self.assertEqual(mix_audio.parse_levels(""), [])
+        for bad in ("1-0.5", "1:2", "1:0.5,1:0.6"):
+            with self.assertRaises(ValueError):
+                mix_audio.parse_levels(bad)
+        music = [0.4] * (3 * self.SR)
+        flat = mix_audio.mix([], music, 3.0, gap_db=0.0)
+        shaped = mix_audio.mix([], music, 3.0, gap_db=0.0, levels=levels)
+        self.assertAlmostEqual(shaped[self.SR], flat[self.SR] * 0.75, places=3)
+        self.assertAlmostEqual(shaped[int(2.5 * self.SR)], flat[int(2.5 * self.SR)], places=3)
 
 
 class SoundEffectTests(unittest.TestCase):

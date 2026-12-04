@@ -42,7 +42,9 @@ export const NewStamp = ({at, label, palette, font, sound = false, style = {}, c
 };
 
 /** Names the new tool right after the pain: date, name, capability, and up to
- * three objects it produces. feature: {date, name, accent, capability, items: [{icon, label}]}. */
+ * three objects it produces. feature: {date, name, accent, capability, items: [{icon, label}]}.
+ * logo: the feature's own icon beside the name; hide_title: drop the name row (the entry shows it);
+ * entry: {src, source_width, source_height, width, ring: {x, y, w, h}} the real place to open it, ringed. */
 export const FeatureIntro = ({at, feature, palette, font, sound = false, highlightAt = null}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -55,8 +57,20 @@ export const FeatureIntro = ({at, feature, palette, font, sound = false, highlig
         <span style={{background: palette.cool, color: '#fff', borderRadius: 14, padding: '8px 18px', fontSize: 34, fontWeight: 900, letterSpacing: 2}}>NEW</span>
         {feature.date ? <span style={{fontSize: 30, fontWeight: 500, color: palette.muted}}>{feature.date}</span> : null}
       </div>
-      <div style={{fontSize: 80, fontWeight: 800, color: palette.ink, letterSpacing: -2, marginTop: 22, lineHeight: 1, textWrap: 'balance'}}>{feature.name}{feature.accent ? <span style={{color: palette.cool}}> {feature.accent}</span> : null}</div>
+      {feature.hide_title ? null : <div style={{display: 'flex', alignItems: 'center', gap: 22, fontSize: 80, fontWeight: 800, color: palette.ink, letterSpacing: -2, marginTop: 22, lineHeight: 1, textWrap: 'balance'}}>{feature.logo ? <Img src={staticFile(feature.logo)} style={{width: 104, height: 104, borderRadius: 26, background: '#F1F2F6'}} /> : null}<span>{feature.name}{feature.accent ? <span style={{color: palette.cool}}> {feature.accent}</span> : null}</span></div>}
       {feature.capability ? <div style={{fontSize: 38, fontWeight: 500, color: palette.muted, marginTop: 16, textWrap: 'balance'}}>{feature.capability}</div> : null}
+      {feature.entry ? (() => {
+        // The real place to open it: a product screenshot with a ring on the entry row.
+        const e = feature.entry, s = e.width / e.source_width;
+        const t = frame < at + 14 ? 0 : spring({frame: frame - at - 14, fps, config: {damping: 14, stiffness: 160}});
+        const r = frame < at + 26 ? 0 : spring({frame: frame - at - 26, fps, config: {damping: 9, stiffness: 180}});
+        return <div style={{marginTop: 28, height: e.source_height * s * Math.min(1, t * 1.3), overflow: 'visible', opacity: Math.min(1, t * 2)}}>
+          <div style={{position: 'relative', width: e.width, height: e.source_height * s, borderRadius: 24, overflow: 'hidden', border: '2px solid #E6E7EC', transform: `translateY(${(1 - t) * 30}px)`}}>
+            <Img src={staticFile(e.src)} style={{width: e.width, height: e.source_height * s}} />
+            <div style={{position: 'absolute', left: e.ring.x * s - 6, top: e.ring.y * s - 6, width: e.ring.w * s + 12, height: e.ring.h * s + 12, borderRadius: 26, border: `6px solid ${palette.cool}`, transform: `scale(${1.25 - 0.25 * r})`, opacity: r}} />
+          </div>
+        </div>;
+      })() : null}
       {items.length ? <div style={{display: 'flex', gap: 22, marginTop: 32}}>{items.slice(0, 3).map((item, i) => {
         const t = frame < at + 12 + i * 6 ? 0 : spring({frame: frame - at - 12 - i * 6, fps, config: {damping: 9, stiffness: 200}});
         const color = objectColor(item.icon, palette, item.color);
@@ -160,6 +174,80 @@ const FocusBands = ({focus, crop, k, palette, boxHeight}) => {
     <div style={{position: 'absolute', left: 6, right: 6, top: Math.max(4, top - 4), height: Math.min(boxHeight - 4, top + height + 4) - Math.max(4, top - 4), border: `5px solid ${palette.accent || palette.cool}`, borderRadius: 16, opacity: fade, pointerEvents: 'none'}} />
   </>;
 };
+
+/** Magnifier: lifts the key words out of the real screenshot and floats them, enlarged, over the shot.
+ * loupe: {at_sec, until_sec, label, bg, color, pieces: [{x, y, w, h}] (source px, stacked as lines)}.
+ * The rest of the shot only fades a little, so viewers still see where the words came from. */
+const Loupe = ({loupe, src, sourceWidth, toFrame, width, boxHeight, palette, font}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const a = Math.round(loupe.at_sec * 30);
+  const u = loupe.until_sec === undefined ? Infinity : Math.round(loupe.until_sec * 30);
+  if (frame < a || frame >= u + 6) return null;
+  const p = spring({frame: frame - a, fps, config: {damping: 13, stiffness: 170}});
+  const out = Number.isFinite(u) ? interpolate(frame, [u, u + 6], [1, 0], clamp) : 1;
+  const lines = [];
+  for (const pc of loupe.pieces) { if (pc.same_line && lines.length) lines[lines.length - 1].push(pc); else lines.push([pc]); }
+  const wordGap = 14;
+  const lineW = (ln) => ln.reduce((t, pc) => t + pc.w, 0) + wordGap * (ln.length - 1);
+  const maxW = Math.max(...lines.map(lineW));
+  const s = Math.min(1.75, (width - 150) / maxW);
+  const pad = 26, gap = 6;
+  const h = lines.reduce((t, ln) => t + Math.max(...ln.map((pc) => pc.h)) * s, 0) + gap * (lines.length - 1) + pad * 2;
+  const w = maxW * s + pad * 2;
+  const origin = toFrame(loupe.pieces[0].x, loupe.pieces[0].y);
+  if (loupe.window) {
+    // A mini app window built only from real screenshot pixels: real header, the reply as plain text, real composer.
+    const wdw = loupe.window, inner = width - 120;
+    const part = (r, scale) => <div style={{width: r.w * scale, height: r.h * scale, overflow: 'hidden', position: 'relative', flex: '0 0 auto'}}>
+      <Img src={staticFile(r.src || src)} style={{position: 'absolute', left: -r.x * scale, top: -r.y * scale, width: (r.source_width || sourceWidth) * scale, maxWidth: 'none'}} />
+    </div>;
+    const wtop = Math.max(30, Math.min(boxHeight - 520, origin.y - 260));
+    return <div style={{position: 'absolute', left: 60, width: inner, top: wtop, zIndex: 7, opacity: Math.min(1, p * 2) * out, transform: `translateY(${(1 - p) * 40}px) scale(${0.85 + 0.15 * p})`,
+      background: '#FCFCFC', borderRadius: 30, boxShadow: '0 30px 70px rgba(23,25,35,.28)', border: '2px solid #E6E7EC', overflow: 'hidden'}}>
+      {wdw.header ? <div style={{padding: '18px 26px', borderBottom: '2px solid #EFEFF2', background: '#FAFAFA'}}>{part(wdw.header, wdw.header_scale || 0.9)}</div> : null}
+      <div style={{padding: '34px 34px 30px', display: 'flex', flexDirection: 'column', gap}}>
+        {loupe.pieces.map((pc, i) => <React.Fragment key={i}>{part(pc, Math.min(1.5, (inner - 72) / maxW))}</React.Fragment>)}
+      </div>
+      {wdw.footer ? <div style={{padding: '0 22px 22px'}}>{part(wdw.footer, (inner - 44) / wdw.footer.w)}</div> : null}
+    </div>;
+  }
+  if (loupe.chat) {
+    // Messenger look: incoming = avatar + name + grey bubble after a short "typing" moment; outgoing = blue bubble on the right.
+    const c = loupe.chat, incoming = c.side !== 'right';
+    const typing = incoming ? 12 : 0;
+    const q = frame < a + typing ? 0 : spring({frame: frame - a - typing, fps, config: {damping: 12, stiffness: 190}});
+    const ctop = Math.max(40, Math.min(boxHeight - h - 90, origin.y - h / 2));
+    const bubble = {background: loupe.bg || '#fff', borderRadius: 34, padding: `${pad}px ${pad + 6}px`, display: 'flex', flexDirection: 'column', gap, boxShadow: '0 22px 50px rgba(23,25,35,.22)', position: 'relative'};
+    const tail = incoming ? {left: -10, borderRadius: '0 0 0 18px', transform: 'skewX(20deg)'} : {right: -10, borderRadius: '0 0 18px 0', transform: 'skewX(-20deg)'};
+    return <div style={{position: 'absolute', left: 0, width, top: ctop, zIndex: 7, opacity: out, display: 'flex', flexDirection: 'column', alignItems: incoming ? 'flex-start' : 'flex-end', padding: '0 34px', boxSizing: 'border-box', fontFamily: font}}>
+      {incoming ? <div style={{display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12, marginLeft: 4, opacity: Math.min(1, p * 2), transform: `translateY(${(1 - p) * 16}px)`}}>
+        {c.avatar ? <Img src={staticFile(c.avatar)} style={{width: 66, height: 66, borderRadius: '50%', background: '#fff', boxShadow: '0 6px 16px rgba(23,25,35,.18)'}} /> : <div style={{width: 66, height: 66, borderRadius: '50%', background: palette.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 16px rgba(23,25,35,.18)'}}><Icon name={c.icon || 'chat'} size={38} color="#fff" /></div>}
+        <span style={{fontSize: 32, fontWeight: 700, color: palette.ink, background: 'rgba(255,255,255,.9)', padding: '6px 16px', borderRadius: 999}}>{c.name}</span>
+      </div> : <div style={{fontSize: 28, fontWeight: 600, color: palette.muted, marginBottom: 10, marginRight: 8, opacity: Math.min(1, p * 2)}}>{c.name || 'Me'}</div>}
+      {incoming && q === 0 ? <div style={{...bubble, flexDirection: 'row', gap: 10, padding: '24px 30px', opacity: Math.min(1, p * 2)}}>
+        {[0, 1, 2].map((i) => <div key={i} style={{width: 16, height: 16, borderRadius: '50%', background: '#8A8F9A', transform: `translateY(${Math.sin((frame - a) / 2.5 - i) * 5}px)`}} />)}
+      </div> : <div style={{...bubble, transformOrigin: incoming ? '0 100%' : '100% 100%', transform: `scale(${0.6 + 0.4 * (incoming ? q : p)})`, opacity: Math.min(1, (incoming ? q : p) * 2)}}>
+        <div style={{position: 'absolute', bottom: 0, width: 34, height: 30, background: loupe.bg || '#fff', ...tail}} />
+        {lines.map((ln, li) => <div key={li} style={{display: 'flex', gap: wordGap * s, position: 'relative', zIndex: 1}}>{ln.map((pc, i) => <div key={i} style={{width: pc.w * s, height: pc.h * s, overflow: 'hidden', position: 'relative'}}>
+          <Img src={staticFile(src)} style={{position: 'absolute', left: -pc.x * s, top: -pc.y * s, width: sourceWidth * s, maxWidth: 'none'}} />
+        </div>)}</div>)}
+      </div>}
+    </div>;
+  }
+  const top = Math.max(70, Math.min(boxHeight - h - 30, origin.y - h / 2));
+  const left = (width - w) / 2;
+  return <div style={{position: 'absolute', left, top, width: w, zIndex: 7, opacity: Math.min(1, p * 2) * out,
+    transform: `translate(${(origin.x - left - w / 2) * (1 - p)}px, ${(origin.y - top - h / 2) * (1 - p)}px) scale(${0.55 + 0.45 * p}) rotate(${-1.2 * p}deg)`}}>
+    {loupe.label ? <div style={{position: 'absolute', left: 18, top: -30, zIndex: 2, padding: '8px 18px', borderRadius: 999, background: loupe.color || palette.ink, color: '#fff', fontFamily: font, fontSize: 30, fontWeight: 700, boxShadow: '0 8px 18px rgba(23,25,35,.22)'}}>{loupe.label}</div> : null}
+    <div style={{background: loupe.bg || '#fff', borderRadius: 30, padding: pad, display: 'flex', flexDirection: 'column', gap, boxShadow: '0 26px 60px rgba(23,25,35,.30), 0 0 0 4px rgba(255,255,255,.9)'}}>
+      {loupe.pieces.map((pc, i) => <div key={i} style={{width: pc.w * s, height: pc.h * s, overflow: 'hidden', position: 'relative'}}>
+        <Img src={staticFile(src)} style={{position: 'absolute', left: -pc.x * s, top: -pc.y * s, width: sourceWidth * s, maxWidth: 'none'}} />
+      </div>)}
+    </div>
+  </div>;
+};
+
 
 /** A real screenshot region with real-feeling operation on top. Coordinates are source pixels.
  * shot: {src, source_width, crop}; zoom: {at, frames, from: crop} starts wide on the full result and
@@ -280,7 +368,14 @@ export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], 
   const frame = useCurrentFrame();
   const final = shot.crop;
   const zt = zoom ? smooth(interpolate(frame, [zoom.at, zoom.at + (zoom.frames || 24)], [0, 1], clamp)) : 1;
-  const crop = zoom ? {x: lerp(zoom.from.x, final.x, zt), y: lerp(zoom.from.y, final.y, zt), w: lerp(zoom.from.w, final.w, zt), h: lerp(zoom.from.h, final.h, zt)} : final;
+  let crop = zoom ? {x: lerp(zoom.from.x, final.x, zt), y: lerp(zoom.from.y, final.y, zt), w: lerp(zoom.from.w, final.w, zt), h: lerp(zoom.from.h, final.h, zt)} : final;
+  // pans: [{at_sec, frames, crop}] push or pan the camera step by step; keep every crop at the same aspect.
+  for (const pan of shot.pans || []) {
+    const s0 = Math.round(pan.at_sec * 30);
+    const pt = smooth(interpolate(frame, [s0, s0 + (pan.frames || 24)], [0, 1], clamp));
+    if (pt <= 0) break;
+    crop = {x: lerp(crop.x, pan.crop.x, pt), y: lerp(crop.y, pan.crop.y, pt), w: lerp(crop.w, pan.crop.w, pt), h: lerp(crop.h, pan.crop.h, pt)};
+  }
   const k = width / crop.w;
   const boxHeight = final.h * (width / final.w);
   const toFrame = (x, y) => ({x: (x - crop.x) * k, y: (y - crop.y) * k});
@@ -325,7 +420,7 @@ export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], 
 
   return <div style={{position: 'relative', width}}>
     {evidence ? (() => { const [tool, note] = String(evidence).split('|'); return <div style={{display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, paddingLeft: width >= 1080 ? 72 : 0, fontFamily: font}}>
-      <div style={{display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 22px', borderRadius: 999, background: shot.tag_color || '#fff', border: `3px solid ${shot.tag_color || palette.accent || palette.cool}`, fontSize: shot.tag_color ? 38 : 34, fontWeight: 850, color: shot.tag_color ? '#fff' : palette.ink, boxShadow: '0 6px 18px rgba(23,25,35,.08)'}}><span style={{width: 14, height: 14, borderRadius: '50%', background: shot.tag_color ? '#fff' : palette.accent || palette.cool}} />{tool}</div>
+      <div style={{display: 'inline-flex', alignItems: 'center', gap: 12, padding: '10px 22px', borderRadius: 999, background: shot.tag_color || '#fff', border: `3px solid ${shot.tag_color || palette.accent || palette.cool}`, fontSize: shot.tag_color ? 38 : 34, fontWeight: 850, color: shot.tag_color ? '#fff' : palette.ink, boxShadow: '0 6px 18px rgba(23,25,35,.08)'}}>{shot.tag_icon ? <Img src={staticFile(shot.tag_icon)} style={{width: 44, height: 44, borderRadius: 12, margin: '-6px 0'}} /> : <span style={{width: 14, height: 14, borderRadius: '50%', background: shot.tag_color ? '#fff' : palette.accent || palette.cool}} />}{tool}</div>
       {note ? <div style={{fontSize: 26, fontWeight: 600, color: palette.muted}}>{note}</div> : null}
     </div>; })() : null}
     {/* Overlays share the screenshot's box so source coordinates line up exactly. */}
@@ -360,11 +455,13 @@ export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], 
     {path.length ? <div style={{position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 20, opacity: click && click.fade ? interpolate(frame, [click.at + 16, click.at + 26], [1, 0], clamp) : 1}}><Cursor path={path} clicks={click ? [click.at] : []} hand={click ? [[click.at - 12, click.at + 14]] : []} rippleColor={palette.cool} /></div> : null}
     {summary && summaryIn && summaryGone > 0 ? <div style={{position: 'absolute', left: '50%', top: boxHeight - 104, transformOrigin: '50% 0', transform: `translateX(-50%) scale(${summaryIn})`, opacity: Math.min(1, summaryIn * 2) * summaryGone, zIndex: 7, padding: '20px 30px', borderRadius: 22, background: palette.ink, color: '#fff', fontFamily: font, fontSize: 38, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 20px 50px rgba(23,25,35,.35)'}}>{summary.text}</div> : null}
     {stamp && !(board && frame >= board.at) ? <NewStamp at={stamp.at} label={stamp.label} palette={palette} font={font} sound={sound} style={{right: width >= 1080 ? 40 : -10, top: -40}} /> : null}
-    {callout && calloutIn && calloutGone > 0 ? <div style={{position: 'absolute', left: point.x - 150, top: point.y - 130, width: 300, zIndex: 6, opacity: Math.min(1, calloutIn * 2) * calloutGone, transform: `scale(${calloutIn})`, transformOrigin: '50% 100%'}}>
+    {shot.loupes?.length ? <div style={{position: 'absolute', left: 0, top: 0, width, height: boxHeight, background: palette.paper, opacity: 0.58 * Math.max(0, ...shot.loupes.map((l) => Math.min(interpolate(frame, [l.at_sec * 30, l.at_sec * 30 + 8], [0, 1], clamp), l.until_sec === undefined ? 1 : interpolate(frame, [l.until_sec * 30, l.until_sec * 30 + 6], [1, 0], clamp)))), zIndex: 6, pointerEvents: 'none'}} /> : null}
+    {(shot.loupes || []).map((l, i) => <Loupe key={i} loupe={l} src={shot.src} sourceWidth={shot.source_width} toFrame={toFrame} width={width} boxHeight={boxHeight} palette={palette} font={font} />)}
+    {callout && calloutIn && calloutGone > 0 ? <div style={{position: 'absolute', left: point.x - (callout.wide ? 210 : 150), top: callout.below ? point.y + 24 : point.y - 130, width: callout.wide ? 420 : 300, zIndex: 6, opacity: Math.min(1, calloutIn * 2) * calloutGone, transform: `scale(${calloutIn})`, transformOrigin: callout.below ? '50% 0' : '50% 100%', display: 'flex', flexDirection: callout.below ? 'column-reverse' : 'column'}}>
       <div style={{background: callout.color || palette.warm, color: '#fff', borderRadius: 20, padding: '14px 18px', fontFamily: font, textAlign: 'center', boxShadow: '0 12px 30px rgba(23,25,35,.25)'}}>
         <div style={{fontSize: 34, fontWeight: 800, textWrap: 'balance'}}>{callout.title}</div>{callout.note ? <div style={{fontSize: 26, fontWeight: 500, opacity: 0.92}}>{callout.note}</div> : null}
       </div>
-      <div style={{width: 0, height: 0, margin: '0 auto', borderLeft: '16px solid transparent', borderRight: '16px solid transparent', borderTop: `18px solid ${callout.color || palette.warm}`}} />
+      <div style={{width: 0, height: 0, margin: '0 auto', borderLeft: '16px solid transparent', borderRight: '16px solid transparent', [callout.below ? 'borderBottom' : 'borderTop']: `18px solid ${callout.color || palette.warm}`}} />
     </div> : null}
     </div>
     {sound && drag ? <><Sfx at={drag.at} name="swish" volume={0.35} /><Sfx at={dragEnd} name="pop" volume={0.55} /></> : null}
@@ -380,9 +477,27 @@ export const ProductShot = ({shot, width = 936, board, marks = [], stamps = [], 
 
 /** Icon tiles that appear one by one with arrows between them: the default way to show
  * steps or a handoff without text cards. items: [{icon, label, at}] (2-4); `label` is 1-2 words. */
-export const Flow = ({items, palette, font, sound = false, accent}) => {
+export const Flow = ({items, palette, font, sound = false, accent, vertical = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
+  if (items.some((it) => it.sticky)) {
+    // Sticky notes slapped on one by one: chores that are still yours.
+    const tints = ['#FFE58A', '#FFC9DA', '#C8F0D6', '#CFE3FF'];
+    return <div style={vertical ? {display: 'flex', flexDirection: 'column', gap: 10, width: 330} : {display: 'flex', justifyContent: 'center', gap: 26, height: 300}}>
+      {items.map((item, i) => {
+        const t = frame < item.at ? 0 : spring({frame: frame - item.at, fps, config: {damping: 10, stiffness: 210}});
+        const tilt = [-5, 3, -2, 4][i % 4];
+        return <div key={i} style={{width: vertical ? 310 : 280, height: vertical ? 220 : 270, marginTop: vertical ? 0 : (i % 2 ? 26 : 0), marginLeft: vertical ? (i % 2 ? 24 : 0) : 0, position: 'relative', opacity: Math.min(1, t * 3), transform: `translateY(${(1 - t) * -120}px) rotate(${tilt * t + (1 - t) * 14}deg) scale(${1.25 - 0.25 * t})`}}>
+          <div style={{position: 'absolute', left: 95, top: -16, width: 90, height: 32, background: 'rgba(255,255,255,.75)', transform: `rotate(${-tilt}deg)`, boxShadow: '0 2px 6px rgba(0,0,0,.08)', zIndex: 2}} />
+          <div style={{position: 'absolute', inset: 0, background: item.tint || tints[i % 4], borderRadius: '6px 6px 6px 28px', boxShadow: '0 18px 30px rgba(23,25,35,.16)', padding: '46px 24px 20px', display: 'flex', flexDirection: 'column', gap: 16, fontFamily: font}}>
+            <div style={{display: 'flex', alignItems: 'center', gap: 12}}><div style={{width: 34, height: 34, borderRadius: 8, border: `4px solid ${palette.ink}`, opacity: 0.75}} /><Icon name={item.icon} size={44} color={palette.ink} /></div>
+            <div style={{fontSize: 40, fontWeight: 700, color: palette.ink, lineHeight: 1.1, textWrap: 'balance'}}>{item.label}</div>
+          </div>
+          {sound ? <Sfx at={item.at} name="pop" volume={0.4} /> : null}
+        </div>;
+      })}
+    </div>;
+  }
   const color = accent || palette.cool;
   const size = items.length > 3 ? 190 : 250;
   return <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14}}>
@@ -481,6 +596,56 @@ export const Scrub = ({scrub, palette, font, sound = false}) => {
     </div>
     {scrub.file ? <div style={{display: 'flex', justifyContent: 'center', marginTop: -20}}><RecordingChip file={scrub.file} length={total} palette={palette} font={font} /></div> : null}
     {sound ? [0, 1, 2, 3, 4, 5].map((n) => <Sfx key={n} at={scrub.at + 8 + n * 22} name="tick" volume={0.3} />) : null}
+  </div>;
+};
+
+/** A phone lock screen where a real-looking push notification arrives (the "price alert" old way). */
+export const PhonePing = ({toast, palette, font, sound = false}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const enter = spring({frame, fps, config: {damping: 16, stiffness: 150}});
+  const n = frame < toast.at ? 0 : spring({frame: frame - toast.at, fps, config: {damping: 13, stiffness: 190}});
+  const buzz = frame >= toast.at && frame < toast.at + 12 ? Math.sin((frame - toast.at) * 2.4) * 5 * (1 - (frame - toast.at) / 12) : 0;
+  const color = objectColor(toast.icon, palette, toast.color);
+  return <div style={{width: 400, height: 820, borderRadius: 66, background: '#17181E', padding: 12, boxShadow: '0 40px 80px rgba(23,25,35,.28)', transform: `translateY(${(1 - enter) * 80}px) rotate(${-3 + buzz * 0.4}deg) translateX(${buzz}px)`, opacity: Math.min(1, enter * 2), flex: '0 0 auto'}}>
+    <div style={{width: '100%', height: '100%', borderRadius: 55, overflow: 'hidden', position: 'relative', background: 'linear-gradient(165deg, #FFB8A3 0%, #C9B6FF 55%, #8C7CF0 100%)', fontFamily: font}}>
+      <div style={{position: 'absolute', top: 18, left: '50%', marginLeft: -55, width: 110, height: 32, borderRadius: 20, background: '#17181E'}} />
+      <div style={{position: 'absolute', top: 110, width: '100%', textAlign: 'center', color: '#fff', fontSize: 118, fontWeight: 300, letterSpacing: -4, textShadow: '0 4px 20px rgba(0,0,0,.12)'}}>9:41</div>
+      <div style={{position: 'absolute', left: 18, right: 18, top: 330, borderRadius: 30, background: 'rgba(255,255,255,.86)', padding: '18px 20px', boxShadow: '0 16px 30px rgba(23,25,35,.18)', opacity: Math.min(1, n * 2), transform: `translateY(${(1 - n) * -120}px) scale(${0.92 + 0.08 * n})`}}>
+        <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
+          <div style={{width: 46, height: 46, borderRadius: 12, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center'}}><Icon name={toast.icon} size={30} color="#fff" /></div>
+          <span style={{fontSize: 22, fontWeight: 600, color: palette.muted, letterSpacing: 1, flex: 1}}>{toast.app || 'PRICE ALERT'}</span>
+          <span style={{fontSize: 22, color: palette.muted}}>now</span>
+        </div>
+        <div style={{fontSize: 32, fontWeight: 750, color: palette.ink, marginTop: 12}}>{toast.title}</div>
+        {toast.note ? <div style={{fontSize: 30, fontWeight: 500, color: palette.ink, opacity: 0.8}}>{toast.note}</div> : null}
+      </div>
+      <div style={{position: 'absolute', bottom: 16, left: '50%', marginLeft: -70, width: 140, height: 8, borderRadius: 6, background: 'rgba(255,255,255,.85)'}} />
+    </div>
+    {sound ? <Sfx at={toast.at} name="pop" volume={0.5} /> : null}
+  </div>;
+};
+
+
+/** A yellow price tag hanging on a product: shows `from`, then at `drop` swings, strikes `from` and reveals `to` + a saving chip. */
+export const HangTag = ({tag, palette, font, displayFont}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const inP = frame < tag.at ? 0 : spring({frame: frame - tag.at, fps, config: {damping: 9, stiffness: 150}});
+  const d = frame < tag.drop ? 0 : spring({frame: frame - tag.drop, fps, config: {damping: 12, stiffness: 180}});
+  const sinceIn = frame - tag.at, sinceDrop = frame - tag.drop;
+  const swing = (sinceIn >= 0 ? Math.sin(sinceIn / 4) * 12 * Math.exp(-sinceIn / 18) : 0) + (sinceDrop >= 0 ? Math.sin(sinceDrop / 3.5) * 14 * Math.exp(-sinceDrop / 14) : 0);
+  const strike = interpolate(frame, [tag.drop, tag.drop + 8], [0, 100], clamp);
+  return <div style={{position: 'absolute', ...tag.style, width: 300, height: 420, transformOrigin: '50% 0', transform: `rotate(${swing - 6}deg) scale(${inP})`, zIndex: 3}}>
+    <div style={{position: 'absolute', left: 148, top: 0, width: 4, height: 90, background: palette.ink, opacity: 0.55, borderRadius: 2}} />
+    <div style={{position: 'absolute', left: 25, top: 84, width: 250, height: 300, background: '#FFD84D', borderRadius: '30px 30px 38px 38px', clipPath: 'polygon(50% 0, 100% 20%, 100% 100%, 0 100%, 0 20%)', boxShadow: '0 24px 40px rgba(23,25,35,.22)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingTop: 50, fontFamily: displayFont || font, color: '#1A1C24'}}>
+      <div style={{position: 'absolute', left: 111, top: 26, width: 28, height: 28, borderRadius: '50%', background: '#fff'}} />
+      {tag.label ? <div style={{fontFamily: font, fontSize: 24, fontWeight: 700, letterSpacing: 2, opacity: 0.6, textTransform: 'uppercase'}}>{tag.label}</div> : null}
+      <div style={{position: 'relative', fontSize: d > 0 ? 40 : 76, fontWeight: 900, letterSpacing: -2, opacity: d > 0 ? 0.5 : 1, lineHeight: 1.05}}>{tag.from}
+        <div style={{position: 'absolute', left: -4, top: '52%', height: 5, width: `${strike}%`, background: '#E0533D', borderRadius: 3}} /></div>
+      {d > 0 ? <div style={{fontSize: 80, fontWeight: 900, letterSpacing: -3, lineHeight: 1, transform: `scale(${d})`}}>{tag.to}</div> : null}
+    </div>
+    {tag.save && d > 0 ? <div style={{position: 'absolute', left: 30, top: 360, padding: '10px 20px', borderRadius: 999, background: '#1F9D63', color: '#fff', fontFamily: font, fontSize: 34, fontWeight: 800, transform: `scale(${d}) rotate(8deg)`, boxShadow: '0 10px 20px rgba(23,25,35,.2)'}}>{tag.save}</div> : null}
   </div>;
 };
 
@@ -924,5 +1089,70 @@ export const WinColumns = ({columns, note, palette, font, sound = false}) => {
       })}
     </div>
     {note ? <div style={{alignSelf: 'center', fontSize: 28, fontWeight: 700, color: palette.muted, opacity: Math.min(1, sp(note.at) * 1.5)}}>{note.text}</div> : null}
+  </div>;
+};
+
+/** The dot's watch as a calendar strip: one tile per day, the day it was set, today, flagged days
+ * (sale ends, watch ends), planned daily checks as dashed rings, and an optional question bubble.
+ * watch: {at, title, days: [{w, d}], set_index, today_index, today_at, checks_at,
+ *         flags: [{index, label, tone: 'warm'|'cool'|'ink', at}], ask: {text, index, at}} */
+export const WatchCalendar = ({watch, palette, font, sound = false}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const sp = (d, cfg = {damping: 13, stiffness: 190}) => (d === undefined || frame < d ? 0 : spring({frame: frame - d, fps, config: cfg}));
+  const enter = sp(watch.at, {damping: 15, stiffness: 160});
+  if (enter <= 0) return null;
+  const days = watch.days || [];
+  const W = 936, gap = 10, tile = (W - 2 * 30 - gap * (days.length - 1)) / days.length;
+  const tones = {warm: palette.warm, cool: palette.cool, ink: palette.ink};
+  const flagFor = (i) => (watch.flags || []).find((f) => f.index === i);
+  const ask = watch.ask ? sp(watch.ask.at, {damping: 9, stiffness: 200}) : 0;
+  const todayP = sp(watch.today_at);
+  // phase2: {at, title, logo, checks_label} flips the same calendar to a second meaning (e.g. timer → dot).
+  const p2 = watch.phase2 && frame >= watch.phase2.at;
+  const flip = watch.phase2 ? Math.abs(Math.cos(Math.PI * Math.min(1, Math.max(0, (frame - watch.phase2.at + 5) / 10)))) : 1;
+  const title = p2 ? watch.phase2.title : watch.title;
+  const checksLabel = p2 && watch.phase2.checks_label ? watch.phase2.checks_label : watch.checks_label;
+  return <div style={card({width: W, padding: '30px 30px 34px', fontFamily: font, opacity: Math.min(1, enter * 1.5), transform: `translateY(${(1 - enter) * 50}px)`, position: 'relative'})}>
+    <div style={{display: 'flex', alignItems: 'center', gap: 14, marginBottom: 26}}>
+      <div style={{display: 'flex', alignItems: 'center', gap: 14, transform: `scaleY(${flip})`}}>
+        {p2 && watch.phase2.logo ? <Img src={staticFile(watch.phase2.logo)} style={{width: 54, height: 54, borderRadius: 16}} /> : <Icon name="clock" size={46} color={p2 ? palette.cool : palette.muted} />}
+        <span style={{fontSize: 38, fontWeight: 800, color: palette.ink}}>{title}</span>
+      </div>
+    </div>
+    <div style={{display: 'flex', gap}}>
+      {days.map((day, i) => {
+        const t = sp(watch.at + 4 + i * 2, {damping: 12, stiffness: 220});
+        const flag = flagFor(i);
+        const fp = flag ? sp(flag.at, {damping: 9, stiffness: 200}) : 0;
+        const tone = flag ? tones[flag.tone || 'warm'] : null;
+        const isSet = i === watch.set_index;
+        const check = watch.checks_at !== undefined && i >= (watch.set_index ?? 0) ? sp((p2 && watch.timer ? watch.phase2.at + 4 : watch.checks_at) + (i - (watch.set_index ?? 0)) * 3, {damping: 11, stiffness: 220}) : 0;
+        const filled = fp > 0.05;
+        return <div key={i} style={{width: tile, display: 'flex', flexDirection: 'column', alignItems: 'center', opacity: Math.min(1, t * 2), transform: `translateY(${(1 - t) * 20}px)`}}>
+          <div style={{width: tile, height: 132, borderRadius: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: filled ? tone : isSet ? `${palette.cool}1F` : '#F3F1EC', color: filled ? '#fff' : palette.ink, transform: `scale(${1 + 0.08 * fp})`, boxShadow: filled ? `0 12px 26px ${tone}55` : 'none', border: i === watch.today_index && todayP > 0 ? `4px solid ${palette.ink}` : '4px solid transparent'}}>
+            <span style={{fontSize: 24, fontWeight: 600, opacity: filled ? 0.9 : 0.6, letterSpacing: 1}}>{day.w}</span>
+            <span style={{fontSize: 46, fontWeight: 800, lineHeight: 1.05}}>{day.d}</span>
+          </div>
+          {watch.timer && !p2 ? <div style={{marginTop: 10, height: 42, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, fontSize: 24, fontWeight: 800, color: palette.ink, lineHeight: 1, opacity: Math.min(1, check * 2), transform: `scale(${check})`}}><Icon name="clock" size={26} color={palette.muted} />{watch.timer}</div>
+            : <div style={{marginTop: 14, width: 34, height: 34, borderRadius: '50%', border: `4px dashed ${palette.cool}`, opacity: Math.min(1, check * 2) * 0.9, transform: `scale(${check})`}} />}
+        </div>;
+      })}
+    </div>
+    {/* labels under the row: set, today, flags; each sits under its own day */}
+    <div style={{position: 'relative', height: (watch.today_index !== undefined || (watch.flags || []).some((f) => f.row)) ? 96 : 46, marginTop: 10}}>
+      {[...(watch.set_index !== undefined ? [{index: watch.set_index, label: watch.set_label || 'Set', tone: 'cool', at: watch.at + 8}] : []), ...(watch.today_index !== undefined && watch.today_at !== undefined ? [{index: watch.today_index, label: 'Today', tone: 'ink', at: watch.today_at, row: 1}] : []), ...(watch.flags || [])].map((f, k) => {
+        const p = sp(f.at, {damping: 10, stiffness: 200});
+        const cx = f.index * (tile + gap) + tile / 2;
+        const right = cx > W - 60 - 140;
+        return <div key={k} style={{position: 'absolute', top: (f.row || 0) * 48, left: right ? undefined : Math.max(0, cx - 70), right: right ? 0 : undefined, fontSize: 30, fontWeight: 750, color: tones[f.tone || 'warm'], whiteSpace: 'nowrap', opacity: Math.min(1, p * 2), transform: `translateY(${(1 - p) * 12}px)`}}>▲ {f.label}</div>;
+      })}
+    </div>
+    {checksLabel && watch.checks_at !== undefined ? <div style={{display: 'flex', alignItems: 'center', gap: 12, fontSize: 28, fontWeight: 500, color: palette.muted, opacity: interpolate(frame, [watch.checks_at, watch.checks_at + 10], [0, 1], clamp)}}><span style={{width: 26, height: 26, borderRadius: '50%', border: `4px dashed ${palette.cool}`}} />{checksLabel}</div> : null}
+    {watch.ask ? (watch.ask.logo ? <div style={{position: 'absolute', right: 26, bottom: -86, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px 10px 10px', borderRadius: 999, background: '#fff', boxShadow: '0 16px 34px rgba(23,25,35,.22)', transform: `scale(${ask}) rotate(${(1 - Math.min(1, ask)) * -10}deg)`, transformOrigin: '80% 0%'}}>
+      <Img src={staticFile(watch.ask.logo)} style={{width: 78, height: 78, borderRadius: '50%'}} />
+      <span style={{fontSize: 72, fontWeight: 900, color: palette.cool, lineHeight: 1, transform: `rotate(${Math.sin(frame / 6) * 6}deg)`}}>{watch.ask.text}</span>
+    </div> : <div style={{position: 'absolute', right: 30, bottom: -74, padding: '18px 28px', borderRadius: 26, background: palette.ink, color: '#fff', fontSize: 38, fontWeight: 750, transform: `scale(${ask})`, transformOrigin: '80% 0%', boxShadow: '0 16px 34px rgba(23,25,35,.25)'}}>{watch.ask.text}</div>) : null}
+    {sound ? <><Sfx at={watch.at} name="swish" volume={0.35} />{(watch.flags || []).map((f, k) => <Sfx key={k} at={f.at} name="pop" volume={0.4} />)}{watch.ask ? <Sfx at={watch.ask.at} name="pop" volume={0.45} /> : null}</> : null}
   </div>;
 };
