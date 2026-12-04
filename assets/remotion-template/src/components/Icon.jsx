@@ -25,6 +25,10 @@ const PATHS = {
   briefcase: <><rect x="8" y="20" width="48" height="34" rx="5" /><path d="M24 20v-6h16v6M8 34h48" /></>,
   fork: <><path d="M22 6v18a6 6 0 0 0 12 0V6M28 6v52M44 6c-6 6-6 20 0 24v28" /></>,
   home: <><path d="M6 30L32 8l26 22" /><path d="M14 26v30h36V26" /><path d="M27 56V40h10v16" /></>,
+  bell: <><path d="M16 44V30a16 16 0 0 1 32 0v14l5 6H11z" /><path d="M26 54a6 6 0 0 0 12 0" /></>,
+  tag: <><path d="M8 32V10h22l26 26-22 22z" /><circle cx="20" cy="22" r="4" /></>,
+  chat: <><path d="M10 14h44v30H30l-12 10V44h-8z" /><path d="M20 26h24M20 34h14" /></>,
+  cart: <><path d="M6 10h8l7 30h30l5-20H18" /><circle cx="25" cy="50" r="4" /><circle cx="47" cy="50" r="4" /></>,
   drag: <><path d="M32 8v48M22 18l10-10 10 10M22 46l10 10 10-10" /></>,
 };
 
@@ -42,7 +46,7 @@ const OBJECT_COLORS = {
   calendar: 'pink', percent: 'pink',
   user: 'blue', search: 'blue',
   doc: 'green', truck: 'green', lock: 'green', sliders: 'green',
-  pin: 'pink', route: 'violet', clock: 'teal', briefcase: 'amber', fork: 'green', drag: 'blue', home: 'blue',
+  bell: 'amber', tag: 'pink', chat: 'violet', cart: 'pink', pin: 'pink', route: 'violet', clock: 'teal', briefcase: 'amber', fork: 'green', drag: 'blue', home: 'blue',
 };
 export const objectColor = (name, palette = {}, override) => override || palette.objects?.[name] || OBJECT_HUES[OBJECT_COLORS[name]] || palette.cool || OBJECT_HUES.violet;
 export const Icon = ({name, size = 64, color = '#171923'}) => {

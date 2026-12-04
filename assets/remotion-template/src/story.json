@@ -50,7 +50,10 @@
       "to": [
         "calendar",
         "user"
-      ]
+      ],
+      "art": "dot-tag",
+      "art_from": "Nov 4",
+      "art_to": "Nov 11"
     }
   ],
   "scenes": [
@@ -95,19 +98,30 @@
         {
           "icon": "doc",
           "label": "Open",
-          "at_sec": 0.5
+          "at_sec": 0.5,
+          "sticky": true
         },
         {
           "icon": "paste",
           "label": "Copy",
-          "at_sec": 2.5
+          "at_sec": 2.5,
+          "sticky": true
         },
         {
           "icon": "search",
           "label": "Compare",
-          "at_sec": 4.5
+          "at_sec": 4.5,
+          "sticky": true
         }
-      ]
+      ],
+      "toast": {
+        "phone": true,
+        "at_sec": 0.3,
+        "icon": "bell",
+        "app": "CALENDAR",
+        "title": "Brief due Thursday",
+        "note": "5 notes to merge"
+      }
     },
     {
       "id": "s3",
@@ -188,7 +202,8 @@
           "x": 860,
           "y": 610,
           "title": "Still open",
-          "note": "owner Maya"
+          "note": "owner Maya",
+          "until_sec": 5.3
         },
         "focus": [
           {
@@ -200,6 +215,44 @@
             "at_sec": 7.5,
             "y": 685,
             "h": 85
+          }
+        ],
+        "loupes": [
+          {
+            "at_sec": 5.6,
+            "until_sec": 7.3,
+            "bg": "#fff",
+            "chat": {
+              "name": "Notes AI",
+              "icon": "chat"
+            },
+            "pieces": [
+              {
+                "x": 84,
+                "y": 588,
+                "w": 340,
+                "h": 60
+              },
+              {
+                "x": 754,
+                "y": 588,
+                "w": 320,
+                "h": 60,
+                "same_line": true
+              }
+            ]
+          }
+        ],
+        "pans": [
+          {
+            "at_sec": 8.6,
+            "frames": 18,
+            "crop": {
+              "x": 40,
+              "y": 470,
+              "w": 1520,
+              "h": 480
+            }
           }
         ]
       }
@@ -222,7 +275,53 @@
           "label": "Owners right"
         }
       ],
-      "checks_at_sec": 2.9
+      "checks_at_sec": 2.9,
+      "watch": {
+        "at_sec": 0.3,
+        "title": "Follow-ups",
+        "days": [
+          {
+            "w": "MON",
+            "d": 2
+          },
+          {
+            "w": "TUE",
+            "d": 3
+          },
+          {
+            "w": "WED",
+            "d": 4
+          },
+          {
+            "w": "THU",
+            "d": 5
+          },
+          {
+            "w": "FRI",
+            "d": 6
+          },
+          {
+            "w": "SAT",
+            "d": 7
+          },
+          {
+            "w": "SUN",
+            "d": 8
+          }
+        ],
+        "set_index": 0,
+        "today_index": 3,
+        "today_at_sec": 1.2,
+        "checks_at_sec": 0.8,
+        "flags": [
+          {
+            "index": 5,
+            "label": "Due",
+            "tone": "warm",
+            "at_sec": 4.6
+          }
+        ]
+      }
     },
     {
       "id": "s6",
@@ -315,6 +414,7 @@
       "y": 260,
       "w": 1000,
       "h": 1100
-    }
+    },
+    "part": "Part 1"
   }
 }

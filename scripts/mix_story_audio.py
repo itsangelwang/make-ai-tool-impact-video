@@ -15,6 +15,10 @@ Works with Remotion's bundled FFmpeg, which lacks the mixing filters
 - --ending-jump N: at the brand card, crossfade to the track N seconds later
   so the music's own ending lands on the card. Pick N as a whole number of
   bars (for example 60 s = 30 bars at 120 BPM) so the beat stays in place.
+- --levels "0:0.75,11.6:0.75,12:0.85,16.5:1": a music envelope in video seconds
+  (gain 0-1.5, straight lines between points, the last gain holds). It shapes the
+  music to the story (calm under the pain, lift on the chapter card, dip under
+  the fine print) before ducking, so the voice stays on top either way.
 Set "audio": "audio/mix.wav" in story.json, then render.
 """
 
@@ -61,6 +65,37 @@ def load(path: Path, ffmpeg: str | None, tmp: Path) -> list[float]:
     return read_wav(out)
 
 
+def parse_levels(spec: str | None) -> list[tuple[float, float]]:
+    """'t:gain,t:gain,...' -> sorted [(t, gain)]; empty or None means no envelope."""
+    if not spec or not spec.strip():
+        return []
+    points = []
+    for part in spec.split(","):
+        try:
+            t, g = (float(x) for x in part.split(":"))
+        except ValueError:
+            raise ValueError(f"--levels: {part.strip()!r} is not time:gain") from None
+        if t < 0 or not 0 <= g <= 1.5:
+            raise ValueError(f"--levels: {part.strip()!r} needs time >= 0 and gain 0-1.5")
+        points.append((t, g))
+    points.sort()
+    if any(a[0] == b[0] for a, b in zip(points, points[1:])):
+        raise ValueError("--levels: two points share one time")
+    return points
+
+
+def level_at(levels: list[tuple[float, float]], t: float) -> float:
+    """Gain at time t: straight lines between points, flat before the first and after the last."""
+    if not levels:
+        return 1.0
+    if t <= levels[0][0]:
+        return levels[0][1]
+    for (t0, g0), (t1, g1) in zip(levels, levels[1:]):
+        if t <= t1:
+            return g0 + (g1 - g0) * (t - t0) / (t1 - t0)
+    return levels[-1][1]
+
+
 def speech_spans(starts: list[float], lengths: list[float], join: float = 0.4) -> list[tuple[float, float]]:
     spans: list[tuple[float, float]] = []
     for s, n in sorted(zip(starts, lengths)):
@@ -72,7 +107,8 @@ def speech_spans(starts: list[float], lengths: list[float], join: float = 0.4) -
 
 
 def mix(cues: list[tuple[float, list[float]]], music: list[float], total: float, *, ending_at: float | None = None,
-        ending_jump: float = 0.0, speech_db: float = -18.0, under_db: float = -21.0, gap_db: float = -11.0) -> list[float]:
+        ending_jump: float = 0.0, speech_db: float = -18.0, under_db: float = -21.0, gap_db: float = -11.0,
+        levels: list[tuple[float, float]] | None = None) -> list[float]:
     n = int(total * SR)
     voice = [0.0] * n
     for start, clip in cues:
@@ -92,6 +128,8 @@ def mix(cues: list[tuple[float, list[float]]], music: list[float], total: float,
             x = 1.0 if a <= t <= b else (1 - (a - t) / 0.2 if t < a else 1 - (t - b) / 0.4)
             gain[k] = min(gain[k], gap * (under / gap) ** max(0.0, x))
     jump, splice, fade = int(ending_jump * SR), int((ending_at or total + 1) * SR), int(0.25 * SR)
+    step = int(0.01 * SR)  # the envelope changes slowly: one gain per 10 ms
+    shape = [level_at(levels, i / 100) for i in range(n // step + 1)] if levels else None
     out = []
     for k in range(n):
         m = music[k] if k < len(music) else 0.0
@@ -99,6 +137,8 @@ def mix(cues: list[tuple[float, list[float]]], music: list[float], total: float,
             w = min(1.0, (k - (splice - fade)) / fade)
             later = music[k + jump] if k + jump < len(music) else 0.0
             m = m * (1 - w) + later * w
+        if shape:
+            m *= shape[k // step]
         v = voice[k] * vgain + m * gain[k]
         if abs(v) > 0.8:  # soft knee keeps peaks under full scale without a limiter filter
             v = math.copysign(0.8 + 0.19 * math.tanh((abs(v) - 0.8) / 0.19), v)
@@ -129,7 +169,13 @@ def main() -> int:
     parser.add_argument("--ending-jump", type=float, default=0.0)
     parser.add_argument("--under-db", type=float, default=-21.0)
     parser.add_argument("--gap-db", type=float, default=-11.0)
+    parser.add_argument("--levels", help='music envelope "t:gain,..." in video seconds, e.g. "0:0.75,12:0.85,16.5:1"')
     args = parser.parse_args()
+    try:
+        levels = parse_levels(args.levels)
+    except ValueError as error:
+        print(json.dumps({"ok": False, "error": str(error)}))
+        return 1
 
     timeline = json.loads(args.timeline.read_text(encoding="utf-8"))
     _, ffmpeg, _ = find_tools(args.output)
@@ -144,7 +190,7 @@ def main() -> int:
         music = load(args.music, ffmpeg, Path(tmp))
     brand = (timeline.get("brand") or {}).get("start_sec")
     samples = mix(cues, music, timeline["duration_sec"], ending_at=brand, ending_jump=args.ending_jump,
-                  under_db=args.under_db, gap_db=args.gap_db)
+                  under_db=args.under_db, gap_db=args.gap_db, levels=levels)
     write_stereo(args.output, samples)
     peak = max((abs(v) for v in samples), default=0.0)
     print(json.dumps({"ok": True, "output": str(args.output.name), "seconds": timeline["duration_sec"], "peak": round(peak, 3)}))

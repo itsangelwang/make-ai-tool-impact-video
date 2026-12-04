@@ -5,7 +5,7 @@ import {ProgressBar} from './components/ProgressBar';
 import {Icon, objectColor} from './components/Icon';
 import {SfxFilter} from './components/Sfx';
 import {ReplayPlayer, SendClick, PlanCheck, TryItStage, TimeStrips} from './components/Beats';
-import {Collage, Verdict, WinColumns, NewStamp, Versus, StopList, PinCompare, AccessChips, CheckCards, Correction, FeatureIntro, Flow, NewTag, ProductShot, RoleStrip, Scrub, Toast, CallEnd} from './components/Beats';
+import {Collage, Verdict, WinColumns, WatchCalendar, NewStamp, Versus, StopList, PinCompare, AccessChips, CheckCards, Correction, FeatureIntro, Flow, NewTag, ProductShot, RoleStrip, Scrub, Toast, PhonePing, HangTag, CallEnd} from './components/Beats';
 
 export const FONTS = {
   // System font first: it has every weight, so the type levels stay distinct (Inter is often not installed and the fallback looks uniformly heavy)
@@ -87,7 +87,28 @@ export const FullFrameTransition = ({transition, displayFont, palette = {}, dura
     <div style={{position: 'absolute', width: 820, height: 820, borderRadius: '50%', left: -260 + frame * 3, top: 180, background: 'rgba(255,255,255,.10)', filter: 'blur(30px)'}} />
     <div style={{position: 'absolute', width: 620, height: 620, borderRadius: '50%', right: -200 + frame * 2, bottom: 260, background: 'rgba(0,0,0,.12)', filter: 'blur(40px)'}} />
     <div style={{position: 'absolute', left: 0, right: 0, top: 620, height: 260}}>
-      {handoff ? <>
+      {transition.art === 'dot-tag' ? (() => {
+        // art 'dot-tag': the new tool's icon (art_logo) and a price tag that swings in on a dashed line.
+        // art_from is struck through above art_to (e.g. "$449" -> "$399"); leave both out for a plain tag.
+        const pop = spring({frame, fps, config: {damping: 11, stiffness: 180}});
+        const pop2 = frame < 7 ? 0 : spring({frame: frame - 7, fps, config: {damping: 9, stiffness: 160}});
+        const swing = Math.sin(frame / 5) * 9 * (1 - Math.min(1, frame / 60));
+        const look = Math.min(1, Math.max(0, (frame - 10) / 8));
+        return <>
+          <div style={{position: 'absolute', left: '50%', top: '50%', width: 190, height: 190, marginLeft: -330, marginTop: -95, borderRadius: 54, background: '#fff', boxShadow: '0 22px 50px rgba(0,0,0,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${pop}) rotate(${4 * look}deg)`}}>
+            {transition.art_logo ? <Img src={staticFile(transition.art_logo)} style={{width: 150, height: 150, borderRadius: 40}} /> : <Icon name="chat" size={110} color={color} />}
+          </div>
+          <div style={{position: 'absolute', left: '50%', top: '50%', marginLeft: -110, marginTop: -4, width: 160 * look, borderTop: '6px dashed rgba(255,255,255,.75)'}} />
+          <div style={{position: 'absolute', left: '50%', top: '50%', marginLeft: 70, marginTop: -150, width: 250, height: 300, transformOrigin: '50% 0', transform: `scale(${pop2}) rotate(${swing - 8}deg)`}}>
+            <div style={{position: 'absolute', left: 123, top: 0, width: 4, height: 60, background: 'rgba(255,255,255,.85)'}} />
+            <div style={{position: 'absolute', left: 20, top: 56, width: 210, height: 210, background: '#FFD84D', borderRadius: '28px 28px 34px 34px', clipPath: 'polygon(50% 0, 100% 22%, 100% 100%, 0 100%, 0 22%)', boxShadow: '0 20px 40px rgba(0,0,0,.25)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingTop: 34, fontFamily: displayFont, color: '#1A1C24'}}>
+              <div style={{position: 'absolute', left: 92, top: 22, width: 26, height: 26, borderRadius: '50%', background: color}} />
+              {transition.art_from ? <div style={{fontSize: 30, fontWeight: 700, textDecoration: 'line-through', opacity: 0.55}}>{transition.art_from}</div> : null}
+              {transition.art_to ? <div style={{fontSize: 64, fontWeight: 900, letterSpacing: -2}}>{transition.art_to}</div> : null}
+            </div>
+          </div>
+        </>;
+      })() : handoff ? <>
         {from.map((name, i) => tile(name, i, from.length, 0, 'from'))}
         <div style={{position: 'absolute', left: '50%', top: '50%', marginLeft: -40, marginTop: -40, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 48, fontWeight: 900, transform: `scale(${0.5 + merge})`}}>{transition.symbol || '→'}</div>
         {to.map((name, i) => tile(name, i, to.length, frame < 18 + i * 4 ? 0 : spring({frame: frame - 18 - i * 4, fps, config: {damping: 10, stiffness: 200}}), 'to'))}
@@ -191,13 +212,14 @@ const Scene = ({scene, palette: base, labels, sound, measure}) => {
   const until = (item) => (item ? {...withFrames(item), until: item.until_sec === undefined ? undefined : at(item.until_sec)} : undefined);
   const shotFrames = scene.shot && scene.shot.frames && scene.shot.frames.length ? scene.shot.frames : null;
   const shotSrc = shotFrames ? shotFrames[Math.floor(local / FPS / (scene.shot.frame_sec || 0.2)) % shotFrames.length] : null;
-  const shot = scene.shot ? {shot: shotFrames ? {...scene.shot, src: shotSrc} : scene.shot, evidence: scene.shot.evidence, marks: markFrames(scene.shot.marks), stamps: markFrames(scene.shot.stamps), board: scene.shot.board ? {...scene.shot.board, at: at(scene.shot.board.at_sec), rows: scene.shot.board.rows.map((r) => ({...r, mark_at: r.mark_at_sec.map(at), tally_at: at(r.tally_at_sec)}))} : undefined, click: withFrames(scene.shot.click), reveal: withFrames(scene.shot.reveal), stamp: withFrames(scene.shot.stamp), callout: until(scene.shot.callout), summary: until(scene.shot.summary), focus: (scene.shot.focus || []).map(withFrames), zoom: withFrames(scene.shot.zoom), drag: withFrames(scene.shot.drag), type: withFrames(scene.shot.type), wait: withFrames(scene.shot.wait)} : null;
+  const shot = scene.shot ? {shot: shotFrames ? {...scene.shot, src: shotSrc} : scene.shot, evidence: scene.shot.evidence, marks: markFrames(scene.shot.marks), stamps: markFrames(scene.shot.stamps), board: scene.shot.board ? {...scene.shot.board, at: at(scene.shot.board.at_sec), rows: scene.shot.board.rows.map((r) => ({...r, mark_at: r.mark_at_sec.map(at), tally_at: at(r.tally_at_sec)}))} : undefined, click: withFrames(scene.shot.click), reveal: withFrames(scene.shot.reveal), stamp: withFrames(scene.shot.stamp), callout: until(scene.shot.callouts ? (scene.shot.callouts.filter((c) => at(c.at_sec) <= local).slice(-1)[0] || scene.shot.callouts[0]) : scene.shot.callout), summary: until(scene.shot.summary), focus: (scene.shot.focus || []).map(withFrames), zoom: withFrames(scene.shot.zoom), drag: withFrames(scene.shot.drag), type: withFrames(scene.shot.type), wait: withFrames(scene.shot.wait)} : null;
   const flow = scene.flow ? scene.flow.map(withFrames) : null;
   const stepAt = (i) => (scene.steps_at_sec ? at(scene.steps_at_sec[i]) : null);
   const showBox = Boolean(scene.visual);
   // An animated beat replaces the default text cards for this scene.
-  const custom = Boolean(scene.duo || scene.collage || scene.verdict || scene.columns || scene.stoplist || scene.compare || shot || flow || scene.scrub || scene.fix || scene.call_end || scene.toast || scene.replay || scene.plans || scene.tryit || scene.asset || scene.strips);
-  const introAt = scene.new_feature ? at(scene.new_feature.at_sec) : null;
+  const custom = Boolean(scene.duo || scene.collage || scene.verdict || scene.columns || scene.stoplist || scene.compare || shot || flow || scene.scrub || scene.fix || scene.call_end || scene.toast || scene.replay || scene.plans || scene.tryit || scene.asset || scene.strips || scene.watch || scene.hero);
+  // A watch with overlay: true enters over the scene like a new_feature card: the shot behind it fades and blurs.
+  const introAt = scene.new_feature ? at(scene.new_feature.at_sec) : (scene.watch && scene.watch.overlay ? at(scene.watch.at_sec) : null);
   const versusAt = scene.versus ? at(scene.versus.at_sec) : null;
   const stackOpacity = introAt === null ? 1 : interpolate(local, [introAt - 6, introAt], [1, 0], clamp);
   return (
@@ -211,10 +233,14 @@ const Scene = ({scene, palette: base, labels, sound, measure}) => {
         <div ref={area} style={{flex: 1, minHeight: 0, position: 'relative'}}>
         <div ref={content} style={{position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', paddingBottom: 40, transform: fit < 1 ? `scale(${fit})` : undefined, transformOrigin: '50% 50%'}}>
         {scene.call_end ? <div style={{marginBottom: 30, opacity: scene.new_feature ? stackOpacity : 1}}><CallEnd call={{...withFrames(scene.call_end), end_at: at(scene.call_end.end_at_sec)}} {...beat} /></div> : null}
-        {scene.toast ? <div style={{marginBottom: 30, opacity: scene.new_feature ? stackOpacity : 1}}><Toast toast={until(scene.toast)} {...beat} /></div> : null}
+        {/* toast.phone: the notification lands on a phone lock screen; a flow beside it becomes a column of sticky notes. */}
+        {scene.toast && scene.toast.phone ? <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 50, marginTop: 20, ...(scene.new_feature ? {opacity: 0.12 + 0.88 * stackOpacity, filter: `blur(${(1 - stackOpacity) * 4}px)`} : {})}}><PhonePing toast={until(scene.toast)} {...beat} />{flow ? (() => { const g = interpolate(local, [flow[0].at - 2, flow[0].at + 10], [0, 1], {...clamp, easing: (x) => x * x * (3 - 2 * x)}); return <div style={{width: 330 * g, marginLeft: -50 * (1 - g), overflow: 'visible'}}><Flow items={flow} vertical accent={palette.warm} {...beat} /></div>; })() : null}</div> : null}
+        {scene.toast && !scene.toast.phone ? <div style={{marginBottom: 30, opacity: scene.new_feature ? stackOpacity : 1}}><Toast toast={until(scene.toast)} {...beat} /></div> : null}
         {scene.replay ? <div style={{marginTop: 120, marginBottom: 40}}><ReplayPlayer {...scene.replay} at={at(scene.replay.at_sec)} jump={at(scene.replay.jump_sec)} replay={scene.replay.replay_sec === undefined ? undefined : at(scene.replay.replay_sec)} {...beat} /></div> : null}
         {scene.plans ? <div style={{marginBottom: 34}}><PlanCheck {...scene.plans} at={at(scene.plans.at_sec)} {...beat} /></div> : null}
+        {scene.access && scene.access.top ? <div style={{marginTop: 10, marginBottom: 34}}><AccessChips at={at(scene.access.at_sec)} label={scene.access.label} plans={scene.access.plans} {...beat} /></div> : null}
         {scene.tryit ? <div style={{marginTop: 10}}><TryItStage consent={withFrames(scene.tryit.consent)} old={withFrames(scene.tryit.old)} {...beat} /></div> : null}
+        {scene.watch ? <div style={scene.watch.overlay ? {position: 'absolute', left: 0, right: 0, top: '50%', transform: 'translateY(-50%)', zIndex: 5} : {marginTop: scene.plans ? 10 : 60, marginBottom: 20}}><WatchCalendar watch={{...scene.watch, at: at(scene.watch.at_sec), today_at: scene.watch.today_at_sec === undefined ? undefined : at(scene.watch.today_at_sec), checks_at: scene.watch.checks_at_sec === undefined ? undefined : at(scene.watch.checks_at_sec), flags: (scene.watch.flags || []).map((f) => ({...f, at: at(f.at_sec)})), ask: scene.watch.ask ? {...scene.watch.ask, at: at(scene.watch.ask.at_sec)} : undefined, phase2: scene.watch.phase2 ? {...scene.watch.phase2, at: at(scene.watch.phase2.at_sec)} : undefined}} {...beat} /></div> : null}
         {scene.stoplist ? <div style={{marginBottom: 30, opacity: scene.new_feature ? 0.12 + 0.88 * stackOpacity : 1, filter: scene.new_feature ? `blur(${(1 - stackOpacity) * 4}px)` : undefined}}><StopList list={{...scene.stoplist, avatar_at: at(scene.stoplist.avatar_at_sec ?? 0.2), extra: scene.stoplist.extra ? {...scene.stoplist.extra, at: at(scene.stoplist.extra.at_sec)} : undefined, shuffle_at: scene.stoplist.shuffle_at_sec === undefined ? undefined : at(scene.stoplist.shuffle_at_sec), rows: scene.stoplist.rows.map((r) => ({...r, at: at(r.at_sec)}))}} {...beat} /></div> : null}
         {/* duo: two real recordings stacked full width, one per tool, VS badge on the divider.
             scene.duo = {top, bottom, vs_at_sec, vs_top}; top/bottom are shot objects plus tag_color, band, enter_at_sec, marks. */}
@@ -233,15 +259,17 @@ const Scene = ({scene, palette: base, labels, sound, measure}) => {
         </div> : null}
         {scene.columns ? <WinColumns columns={scene.columns.map((c) => ({...c, at: at(c.at_sec), items: c.items.map((it) => ({...it, at: at(it.at_sec)}))}))} note={scene.columns_note ? {...scene.columns_note, at: at(scene.columns_note.at_sec)} : null} {...beat} /> : null}
         {scene.verdict ? <Verdict verdict={{...scene.verdict, at: at(scene.verdict.at_sec), chips: (scene.verdict.chips || []).map((c) => ({...c, at: at(c.at_sec)})), jobs: (scene.verdict.jobs || []).map((j) => ({...j, at: at(j.at_sec)})), follow: scene.verdict.follow ? {...scene.verdict.follow, at: at(scene.verdict.follow.at_sec)} : null}} {...beat} /> : null}
-        {shot ? <div style={{marginBottom: 20, marginLeft: -((scene.shot.width || 936) - 936) / 2, ...(scene.shot.enter_at_sec !== undefined ? {opacity: interpolate(local, [at(scene.shot.enter_at_sec), at(scene.shot.enter_at_sec) + 10], [0, 1], clamp), transform: `translateY(${interpolate(local, [at(scene.shot.enter_at_sec), at(scene.shot.enter_at_sec) + 12], [140, 0], {...clamp, easing: (x) => 1 - (1 - x) ** 3})}px)`} : {}), ...(scene.new_feature ? {opacity: 0.12 + 0.88 * stackOpacity, filter: `blur(${(1 - stackOpacity) * 4}px)`} : {})}}><ProductShot {...shot} width={scene.shot.width || 936} {...beat} /></div> : null}
+        {shot ? <div style={{marginBottom: 20, marginLeft: -((scene.shot.width || 936) - 936) / 2, ...(scene.shot.enter_at_sec !== undefined ? {opacity: interpolate(local, [at(scene.shot.enter_at_sec), at(scene.shot.enter_at_sec) + 10], [0, 1], clamp), transform: `translateY(${interpolate(local, [at(scene.shot.enter_at_sec), at(scene.shot.enter_at_sec) + 12], [140, 0], {...clamp, easing: (x) => 1 - (1 - x) ** 3})}px)`} : {}), ...(scene.new_feature || (scene.watch && scene.watch.overlay) ? {opacity: 0.12 + 0.88 * stackOpacity, filter: `blur(${(1 - stackOpacity) * 4}px)`} : {})}}><ProductShot {...shot} width={scene.shot.width || 936} {...beat} /></div> : null}
+        {/* hero: a product cut-out (transparent PNG) with an optional HangTag price tag that swings and drops. */}
+        {scene.hero ? <div style={{display: 'flex', justifyContent: 'center', marginBottom: 34, opacity: scene.new_feature ? 0.12 + 0.88 * stackOpacity : 1, filter: scene.new_feature ? `blur(${(1 - stackOpacity) * 4}px)` : undefined}}><div style={{position: 'relative'}}>{scene.hero.tag ? <HangTag tag={{...scene.hero.tag, at: at(scene.hero.tag.at_sec), drop: at(scene.hero.tag.drop_sec)}} displayFont={FONTS[localeOf()].display} {...beat} /> : null}<Img src={staticFile(scene.hero.src)} style={{height: scene.hero.height || 640, width: 'auto', filter: 'drop-shadow(0 26px 40px rgba(23,25,35,.22))', transform: `translateY(${interpolate(local, [0, 14], [40, 0], clamp)}px) rotate(${interpolate(local, [0, 14], [-2, 0], clamp)}deg)`}} /></div></div> : null}
         {scene.asset ? <Img src={staticFile(scene.asset)} style={{width: '100%', height: 600, objectFit: 'cover', borderRadius: 34, boxShadow: '0 24px 70px rgba(31,35,48,.14)', marginBottom: 38, ...(scene.new_feature ? {opacity: 0.18 + 0.82 * stackOpacity, filter: `blur(${(1 - stackOpacity) * 4}px)`} : {})}} /> : null}
         {scene.compare ? <div style={{marginLeft: -60, marginRight: -60}}><PinCompare compare={{...scene.compare, rows: scene.compare.rows.map((r) => ({...r, at: at(r.at_sec)})), note: scene.compare.note ? {...scene.compare.note, at: at(scene.compare.note.at_sec)} : null, stamp: withFrames(scene.compare.stamp)}} {...beat} /></div> : null}
         {scene.strips ? <div style={{marginBottom: 30}}><TimeStrips strips={scene.strips.map(withFrames)} {...beat} /></div> : null}
         {scene.new_feature ? <div style={{position: 'absolute', left: 0, right: 0, top: '50%', transform: 'translateY(-55%)', opacity: versusAt === null ? 1 : interpolate(local, [versusAt, versusAt + 8], [1, 0], clamp)}}><FeatureIntro at={introAt} feature={scene.new_feature} highlightAt={scene.new_feature.highlight_at_sec === undefined ? null : at(scene.new_feature.highlight_at_sec)} {...beat} /></div> : null}
         {scene.versus ? <div style={{position: 'absolute', left: 0, right: 0, top: '50%', transform: 'translateY(-55%)'}}><Versus versus={{...scene.versus, at: versusAt}} {...beat} /></div> : null}
-        {scene.fix ? <div style={{marginTop: 10, marginBottom: 10}}><Correction fix={withFrames(scene.fix)} {...beat} /></div> : null}
+        {scene.fix ? <div style={{marginTop: 10, marginBottom: 10, ...(scene.new_feature ? {opacity: 0.12 + 0.88 * stackOpacity, filter: `blur(${(1 - stackOpacity) * 4}px)`} : {})}}><Correction fix={withFrames(scene.fix)} {...beat} /></div> : null}
         {scene.send ? <div style={{marginTop: 30}}><SendClick at={at(scene.send.at_sec)} label={scene.send.label} {...beat} /></div> : null}
-        {flow ? <div style={{marginTop: 40, marginBottom: 30, opacity: scene.type === 'pain-hook' ? stackOpacity : 1}}><Flow items={flow} accent={['pain-hook', 'before-workflow'].includes(scene.type) ? palette.warm : palette.cool} {...beat} /></div> : null}
+        {flow && !(scene.toast && scene.toast.phone) ? <div style={{marginTop: 40, marginBottom: 30, opacity: scene.type === 'pain-hook' ? stackOpacity : 1}}><Flow items={flow} accent={['pain-hook', 'before-workflow'].includes(scene.type) ? palette.warm : palette.cool} {...beat} /></div> : null}
         {scene.type === 'pain-hook' && !custom ? <div style={{marginTop: 120, opacity: stackOpacity, transform: `rotate(${interpolate(local, [0, 45], [-3, 0], clamp)}deg)`}}>{before.map((step, i) => <div key={step} style={{padding: '28px 30px', marginBottom: 20, marginLeft: i * 34, borderRadius: 28, background: '#fff', borderLeft: `10px solid ${i === before.length - 1 ? palette.warm : palette.cool}`, boxShadow: '0 16px 45px rgba(31,35,48,.12)', fontFamily: font, fontSize: 44, fontWeight: 800}}>{step}</div>)}</div> : null}
         {['before-workflow', 'after-workflow'].includes(scene.type) && !custom ? steps.map((step, i) => <Card key={step} index={i} delay={stepAt(i)} accent={scene.type === 'after-workflow' ? palette.cool : palette.warm}>{step}</Card>) : null}
         {scene.type === 'ai-handoff' && !shot && showBox ? <div style={{marginTop: 120, textAlign: 'center', transform: `scale(${pulse})`}}><div style={{fontFamily: font, fontWeight: 900, fontSize: 56, padding: 42, background: palette.ink, color: '#fff', borderRadius: 36}}>{scene.visual}</div><div style={{height: 100, width: 10, background: palette.cool, margin: '0 auto'}} /><div style={{fontFamily: font, fontSize: 44, fontWeight: 850, color: palette.cool}}>{labels.handoff}</div></div> : null}
@@ -251,9 +279,9 @@ const Scene = ({scene, palette: base, labels, sound, measure}) => {
         {scene.scrub ? <div style={{marginTop: 20}}><Scrub scrub={{...withFrames(scene.scrub), ask_at: scene.scrub.ask_at_sec === undefined ? undefined : at(scene.scrub.ask_at_sec)}} {...beat} /></div> : null}
         {scene.roles ? <div style={{marginTop: 30}}><RoleStrip at={at(scene.roles.at_sec)} you={scene.roles.you} ai={scene.roles.ai} youLabel={labels.you} {...beat} /></div> : null}
         {scene.checks ? <div style={{marginTop: 30}}><CheckCards at={at(scene.checks_at_sec)} checks={scene.checks} {...beat} /></div> : null}
-        {scene.access ? <div style={{marginTop: 30}}><AccessChips at={at(scene.access.at_sec)} label={scene.access.label} plans={scene.access.plans} {...beat} /></div> : null}
+        {scene.access && !scene.access.top ? <div style={{marginTop: 30}}><AccessChips at={at(scene.access.at_sec)} label={scene.access.label} plans={scene.access.plans} {...beat} /></div> : null}
         </div>
-        {(scene.stamps || []).map((st, i) => <NewStamp key={i} at={at(st.at_sec)} label={st.label} color={st.color || null} palette={palette} font={font} sound={sound} style={st.style || {}} />)}
+        {(scene.stamps || []).map((st, i) => scene.new_feature && stackOpacity < 0.02 ? null : <NewStamp key={i} at={at(st.at_sec)} label={st.label} color={st.color || null} palette={palette} font={font} sound={sound} style={st.style || {}} />)}
         </div>
       </div>
       {measure ? null : Array.from({length: Math.ceil(sceneFrames / FIT_SAMPLE_FRAMES) + 1}, (_, i) => Math.min(sceneFrames - 1, i * FIT_SAMPLE_FRAMES)).map((at) => (

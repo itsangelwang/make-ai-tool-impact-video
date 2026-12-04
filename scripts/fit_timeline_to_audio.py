@@ -72,6 +72,8 @@ def fit(timeline: dict, durations: list[float], gap: float = 0.3, transition_sec
     for i in story:
         c = caps[i]
         c["audio_sec"] = round(durations[i], 2)
+        # A fast TTS clip still keeps its caption up long enough to read: the floor (about
+        # words/4.3 + 0.3 s) is always above words/4.4, so the cue_rate_max audit passes.
         show = max(durations[i] + 0.25, units(c["text"]) / (limit * 0.96) + 0.3)
         c["start_sec"], c["end_sec"] = round(cursor, 2), round(cursor + show, 2)
         cursor = c["end_sec"] + gap
