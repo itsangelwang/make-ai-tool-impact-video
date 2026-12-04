@@ -12,7 +12,7 @@ Each video shows **one person using one AI tool to finish one real task**, in ab
 
 1. **The pain** — where this task used to get stuck
 2. **Before** — the manual steps
-3. **Now** — the same material handed to AI, and which step it takes over (for a new feature, what's new is called out right after the pain)
+3. **Now** — the same material handed to AI, and which step it takes over (for a new feature, what's new is called out once the old way's gap is shown)
 4. **What you still do** — the results a person must check and decide
 5. **Try it** — whether it's available now, and a small first task
 

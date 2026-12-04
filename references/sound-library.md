@@ -9,7 +9,6 @@ Recorded sound effects and music the user has previewed and approved. All are fr
 | `pop` | Icons, chips and cards appearing | UI Pop Sound — https://pixabay.com/sound-effects/film-special-effects-ui-pop-sound-316482/ | 0.03–0.45 |
 | `typing` | Visible typing (plays only for the typing span) | Keyboard Typing Sound Effect — https://pixabay.com/sound-effects/film-special-effects-keyboard-typing-sound-effect-335503/ | 0.40–3.45 |
 | `callend` | A call ending | End Call — https://pixabay.com/sound-effects/household-end-call-120633/ | whole clip |
-| `coin`, `notify` | A result or message appearing | Soft Notification by Universfield — https://pixabay.com/sound-effects/film-special-effects-soft-notification-131438/ | 0.06–0.80 |
 | `stamp` | A stamp landing | Stamp — https://pixabay.com/sound-effects/film-special-effects-stamp-81635/ | 0.05–0.28 (first hit) |
 | `whoosh` | Beat-synced scene cuts, stage swaps, chapter and brand cards | Simple Whoosh by DRAGON-STUDIO — https://pixabay.com/sound-effects/film-special-effects-simple-whoosh-382724/ | 0.03–0.45 (peak about 0.12 s in) |
 | `tick` | Row highlights, scrubbing | Soft UI Pop – light, minimal click by humordome — https://pixabay.com/sound-effects/technology-soft-ui-pop-light-minimal-click-451232/ | 0.00–0.28 (first click) |
@@ -27,4 +26,4 @@ Music used so far: "Corporate Upbeat" by NastelBom (https://pixabay.com/music/up
 
 "Product - Product Launch" by Monume (https://pixabay.com/music/old-school-funk-product-product-launch-603962/, no Content ID notice): old-school funk, about 109.8 BPM (bar ≈ 2.19 s), groove from 0:08 (avoid 0:00–0:08: its hits have silent gaps), ending from about 1:20. Picked for the Google Vids product-ad video; start it around 0:10.3 so a downbeat lands on a chapter card 16 s in, and jump a whole number of bars to reach 1:20 under the brand card.
 
-Rejected: "Dance Upbeat Pop" by Kulakovka for a product-ad explainer (wrong style, felt off the beat); the Soft Notification chime on a feature-card title (heard as an odd "ding").
+Rejected: "Dance Upbeat Pop" by Kulakovka for a product-ad explainer (wrong style, felt off the beat); the Soft Notification chime by Universfield (https://pixabay.com/sound-effects/film-special-effects-soft-notification-131438/), first on a feature-card title and again on a feature card and a phone price-alert toast (dots part 1, 2026-12): the user heard it as an unnatural "ding" every time. A result, message or notification appearing now plays the soft `pop`; the template no longer plays `coin` or `notify`.

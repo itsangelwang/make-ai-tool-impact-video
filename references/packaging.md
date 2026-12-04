@@ -26,6 +26,7 @@ The template renders a designed cover from `story.cover`, laid out separately fo
 ```
 
 - `headline`: the one promise, 2–3 short lines; `*word*` takes the accent color. Mark the word that carries the change.
+- Series: both parts use the same layout, colors and kicker, with a small "Part 1" / "Part 2" marker in the same corner; only the headline and the evidence inset change (part 2's headline is the answer to part 1's open question). See "Series" in [story-contract.md](story-contract.md).
 - `kicker` (optional): a small chip, such as "New in ChatGPT" for a feature from the last 90 days. `logo` (optional) is the official icon already recorded in `source-ledger.json`.
 - `crop_3x4` (optional): a separate crop for the 3:4 cover. Its box is taller, so the 9:16 crop can pull in a scene headline; check both and check that badges (such as the AI label) are not cut at the edge.
 - `frame_sec` and `crop`: the moment of the video and the part of the 1080×1920 frame shown below the headline as real evidence, usually the AI result. The inset never shows captions.

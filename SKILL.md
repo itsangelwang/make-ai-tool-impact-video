@@ -57,8 +57,8 @@ Also read [references/english-market.md](references/english-market.md). Write na
 Use this order:
 
 1. Background and concrete pain.
-2. One-sentence product promise after relevance is clear. When the tool or feature is new, name it as new here, right after the pain (see "Introduce what is new" in [references/story-contract.md](references/story-contract.md)).
-3. The previous workflow, shown as actions.
+2. The previous workflow, shown as actions, ending on the gap it still leaves to the person.
+3. One-sentence product promise, as the answer to that gap. When the tool or feature is new, name it as new here, not before the gap is shown (see "Introduce what is new" in [references/story-contract.md](references/story-contract.md)).
 4. The new workflow, including the exact handoff or import step.
 5. One concrete example carried through input, AI output, downstream use, and verification.
 6. What AI changed and what the person still owns.
