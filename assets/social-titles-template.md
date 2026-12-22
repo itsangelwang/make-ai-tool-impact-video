@@ -9,6 +9,8 @@
 
 ## Title options
 
+Every title must say, without the cover: which product, that it is new (if it is), and why it is worth a click.
+
 English (pick marked ★, one line on why it wins):
 
 1. ★ <title>
@@ -27,8 +29,8 @@ Title:
 <title>
 
 Description:
-<first sentence goes straight into the situation or the change>
-<one or two lines on what the video shows, with its limits>
+<two or three plain sentences on what the feature lets anyone do; leave this video's example out>
+<optional last line: the limit that matters, and "Not affiliated with <vendor>.">
 
 <what the link is>: <checked official URL>
 
@@ -47,7 +49,7 @@ Description:
 ## 小红书
 
 标题：
-<短标题>
+<短标题，20 字以内>
 
 正文：
 <第一句直接进入情境或变化>
@@ -59,13 +61,13 @@ Description:
 
 标题：<标题或描述第一句>
 
-<正文和话题；两个平台不同时拆成两块并写明平台>
+<用两三句大白话讲这个功能能做什么，不复述视频里的例子；加话题；两个平台不同时拆成两块并写明平台>
 
 ## B站
 
 标题：<标题>
 
-简介：<正文、核实过的链接和话题>
+简介：<同样只讲功能；核实过的链接和话题>
 
 ## Platform settings (not for posting)
 

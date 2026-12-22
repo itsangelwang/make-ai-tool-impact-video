@@ -46,6 +46,18 @@ Split a story into parts only when the second part needs time to pass (the AI wo
 - Part 2 opens with a 2–3 second recap of part 1 (the task object, the job, the rule), then answers the question with what actually happened.
 - Both parts share the cover layout and colors, with a small "Part 1" / "Part 2" marker in the same spot; see [packaging.md](packaging.md).
 
+## Optional: let the object tell it
+
+The narrator is normally the person or a neutral voice. When the task object itself visibly gets into trouble in the evidence (a designed bookshelf that tips over in the simulation), it may tell the whole story in first person. Offer it to the user as an option; do not make it the default. So far one video uses it and the user found it more fun, but no audience numbers show that it performs better.
+
+- One narrator from the first line to the last, and the first line makes clear who is talking, with the object on screen: "I just fell over. Good thing I'm not real."
+- Give the person one steady name ("my human"), so what the person does and checks stays clear.
+- Deadpan voice, never a cartoon one. Leave half a beat before a punchline, and let the ending answer the opening ("I'll try not to fall.").
+- Turn the honest limits into jokes instead of a disclaimer: "Nobody's built me yet, or tested the strap." Every line still traces to `claim-ledger.json`; the object may not claim a result it did not have.
+- Skip it when the subject is a real person, health, money or a loss.
+
+## One example thread
+
 Choose one concrete example thread before writing scenes. Reuse its task object, decision, unfinished item, owner, date, and source artifact wherever those concepts appear. The new workflow must show the exact handoff: direct workspace search, file import, upload, connection, prompt, or capture action supported by evidence.
 
 Carry the same object literally: a prompt shown on screen must be the prompt of the clip that plays next, not one from another test.

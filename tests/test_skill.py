@@ -2,6 +2,7 @@ import importlib.util
 import json
 import re
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1239,6 +1240,35 @@ class PackagingTests(unittest.TestCase):
             still.save(path)
             self.assertEqual(overlay.main([str(path), "-o", str(out)]), 0)
             self.assertTrue(out.is_file())
+
+    def test_frame_sheet_samples_times_and_splits_sheets(self):
+        sheet = module("frame_sheet")
+        self.assertEqual(sheet.sample_times(25, 27, 0.5), [25, 25.5, 26, 26.5])
+        self.assertEqual(sheet.sample_times(0, 0.95, 1), [0])
+        for bad in ((0, 5, 0), (5, 5, 1), (-1, 5, 1)):
+            with self.assertRaises(ValueError):
+                sheet.sample_times(*bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(sheet.main([str(Path(tmp) / "none.mp4"), "-o", str(Path(tmp) / "o.png")]), 2)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs FFmpeg")
+    def test_frame_sheet_shows_the_frame_at_each_time(self):
+        from PIL import Image
+        sheet = module("frame_sheet")
+        with tempfile.TemporaryDirectory() as tmp:
+            video, out = Path(tmp) / "v.mp4", Path(tmp) / "o.png"
+            # 2 s of red, then 2 s of blue
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=270x480:r=30:d=2", "-f", "lavfi", "-i", "color=blue:s=270x480:r=30:d=2",
+                            "-filter_complex", "[0][1]concat=n=2:v=1", "-pix_fmt", "yuv420p", str(video)], check=True)
+            self.assertEqual(sheet.main([str(video), "-o", str(out), "--every", "0.5"]), 0)
+            image = Image.open(out)
+            for i in range(8):
+                x = 8 + i % sheet.COLUMNS * (sheet.WIDTH + 8) + sheet.WIDTH // 2
+                y = (image.height - 8) // 2 * (i // sheet.COLUMNS) + 8 + sheet.LABEL + 200
+                red, _, blue = image.getpixel((x, y))
+                self.assertEqual(red > blue, i < 4, f"frame {i}")
+            self.assertEqual(sheet.main([str(video), "-o", str(out), "--every", "0.1"]), 0)
+            self.assertTrue((Path(tmp) / "o-1.png").is_file() and (Path(tmp) / "o-2.png").is_file())
 
     def test_post_copy_template_has_every_block(self):
         template = (ROOT / "assets/social-titles-template.md").read_text(encoding="utf-8")
