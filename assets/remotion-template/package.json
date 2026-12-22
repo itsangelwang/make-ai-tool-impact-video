@@ -10,7 +10,7 @@
     "layout": "node check-layout.mjs"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.540",
+    "@remotion/cli": "4.0.549",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "remotion": "4.0.512"
