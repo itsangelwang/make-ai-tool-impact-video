@@ -110,7 +110,7 @@ The template turns these optional scene fields into the beats proven in the firs
 
 Set `"sfx": true` in story.json after generating `public/audio/sfx` with `generate_story_audio.py sfx`; each beat then plays its matching swish, pop, stamp, or return. Icons come from `components/Icon.jsx` (including `bell`, `tag`, `chat`, `cart` and `home`); add a new icon there rather than inlining SVG in a scene. `check_story.py` reads the icon names from that file, and counts loupes, pans, watch tiles, flags and the tag drop as visible changes.
 
-Write a custom scene component only for a beat these fields cannot express, such as a bespoke object handoff, and reuse the components in `components/Beats.jsx` inside it. `public/assets/example-ui.svg` is placeholder UI for the template; never ship it in a video.
+Write a custom scene component only for a beat these fields cannot express, such as a bespoke object handoff, and reuse the components in `components/Beats.jsx` inside it. `check_story.py` and `npm run layout` cannot read a custom scene, so their pass or failure says nothing about it: render the review and check that scene with `scripts/frame_sheet.py --every 0.5` for hold times, reading load and covered elements (see "Custom scenes" in [pacing-and-review.md](pacing-and-review.md)). `public/assets/example-ui.svg` is placeholder UI for the template; never ship it in a video.
 
 ## Lessons from the ChatGPT audio-upload video
 
@@ -194,6 +194,8 @@ Use this evidence ladder for any visible product operation:
 
 For a reconstructed interaction, preserve the product's recognizable information architecture without copying protected brand assets beyond cleared evidence. Show the surrounding workspace, the control being clicked, the resulting menu or modal, and the next state. Do not replace `Settings → Import → Choose files` with three static cards. Animate the cursor clicking Settings, reveal Import inside the settings surface, open a file picker, select concrete files, confirm the action, and show the imported result.
 
+A redrawn chat must read as a chat at first glance: the product name in a header, the request in a message bubble on the sender's side, an input box with its send button, then typing, send and reply. A prompt shown as a paragraph on a card was read as cover text. Take background, bubble, button and text colors from a real screenshot of that product; the template's phase colors (violet, coral) belong to our own graphics and make a product screen look fake. Say on screen that it is redrawn, and where the prompt really ran when that was another surface ("Chat redrawn. Real prompt, run in Claude Code"). Label footage whose speed changed: "sped up", "slowed down".
+
 Treat a click as a causal event with five visible phases: cursor approaches, target reacts, click feedback appears, the old state yields, and the new state enters. Hold the new state long enough to understand the relationship. For prompts, show typing, a clearly visible Send click, immediate button feedback, a short processing state, and the resulting view entering slowly enough to connect cause and effect.
 
 Use camera-scale motion as attention guidance. Push in toward the clicked control, selected file, generated result, unfinished item, or verification sentence; then settle gently to a stable scale. Avoid constant zooming. Every push-in must answer “what should the viewer inspect now?”
@@ -210,7 +212,9 @@ The viewer should understand both “what is the person doing?” and “what ar
 
 ## Product identity and workflow continuity
 
-Use official original logo and wordmark assets with their native proportions and colors. Do not substitute an asterisk, emoji, generic typeface, or the video accent color for a product identity. Record the source and rights status separately from factual UI evidence. Narrative mentions can use the video font; branded headers, avatars, and identity labels use the real mark. Preserve user-supplied brand spelling and tagline exactly.
+First read the vendor's trademark or brand page and record what it allows in `source-ledger.json`. When it requires permission we do not have (Anthropic's did when checked in December 2026), use the product's name in the video font on cards and the cover, and leave the real icon only where it already is: inside real screenshots and recordings, including the shot that shows where to open the feature. Never draw a lookalike logo; a small drawing of the video's own object can lead the card instead. Put "Independent video, not affiliated with <vendor>" on a screen that holds for at least 3 seconds, and offer the same line for the post copy. This lowers the risk; it is not permission, so say that to the user.
+
+When the terms allow it, use official original logo and wordmark assets with their native proportions and colors. Do not substitute an asterisk, emoji, generic typeface, or the video accent color for a product identity. Record the source and rights status separately from factual UI evidence. Narrative mentions can use the video font; branded headers, avatars, and identity labels use the real mark when the terms allow it. Preserve user-supplied brand spelling and tagline exactly.
 
 Build input, output, human edits, verification, and export from one shared example data model. Show enough substantive input to justify the output; use honest scrolling and page counts rather than padding with repeated text. Keep draft/completed, sent/approved, and scheduled/performed distinct throughout.
 
